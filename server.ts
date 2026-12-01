@@ -25,9 +25,26 @@ async function createServer(): Promise<{ app: Express; httpServer: http.Server }
   app.use(express.json({ limit: '50mb' }));
 
   const allowedOriginSet = new Set(config.allowedOrigins);
-  const isAllowedOrigin = (origin: string): boolean =>
-    allowedOriginSet.has(origin) ||
-    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const isAllowedOrigin = (origin: string, reqHost?: string): boolean => {
+    if (allowedOriginSet.has(origin)) return true;
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+    if (/^(capacitor|ionic|tauri):\/\//i.test(origin)) return true;
+    if (/^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)\d+(\.\d+)?(:\d+)?$/i.test(origin)) {
+      return true;
+    }
+    try {
+      const originUrl = new URL(origin);
+      if (reqHost && originUrl.host.toLowerCase() === reqHost.toLowerCase()) {
+        return true;
+      }
+      if (/^ais-(dev|pre)-3cysbecvm4thgw3c4bg56j-545566137884\.europe-west2\.run\.app$/i.test(originUrl.hostname)) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
 
   app.use('/api', (req, res, next) => {
     res.setHeader('X-Neuron-Api', '1');
@@ -39,7 +56,7 @@ async function createServer(): Promise<{ app: Express; httpServer: http.Server }
     res.setHeader('Expires', '0');
 
     const origin = req.headers.origin;
-    if (origin && isAllowedOrigin(origin)) {
+    if (origin && isAllowedOrigin(origin, req.get('host'))) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -112,7 +129,17 @@ async function createServer(): Promise<{ app: Express; httpServer: http.Server }
     }
   );
 
-  if (config.nodeEnv !== 'production') {
+  const isRunningViaTsx =
+    process.env.npm_lifecycle_event === 'dev' ||
+    process.execArgv.some((arg) => arg.includes('tsx')) ||
+    Boolean(process.env.TSX_VERSION);
+  const distDir = path.resolve(__dirname, 'dist');
+  const shouldUseViteDev =
+    config.nodeEnv !== 'production' &&
+    process.env.npm_lifecycle_event !== 'start' &&
+    isRunningViaTsx;
+
+  if (shouldUseViteDev) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -123,14 +150,33 @@ async function createServer(): Promise<{ app: Express; httpServer: http.Server }
       appType: 'spa',
     });
     app.use(vite.middlewares);
+  } else if (fs.existsSync(distDir)) {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'manifest.webmanifest'
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
+    app.get('*', (req, res, next) => {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
-    }
+    console.warn(
+      'Production static directory "dist/" was not found. Run "npm run build" before starting in production mode.'
+    );
   }
 
   return { app, httpServer };

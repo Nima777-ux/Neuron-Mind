@@ -1,11 +1,9 @@
-import { API_BASE_URL, buildApiUrl } from '../config/runtimeEnv';
-
-declare global {
-  interface Window {
-    __NEURON_DESKTOP_BRIDGE__?: boolean;
-    __NEURON_REMOTE_APP_URL__?: string;
-  }
-}
+import {
+  API_BASE_URL,
+  buildApiUrl,
+  getRemoteApiBaseUrl,
+  isNativeShellOrigin,
+} from '../config/runtimeEnv';
 
 export class AssistantApiError extends Error {
   readonly code: string;
@@ -27,20 +25,24 @@ export interface ResilientFetchOptions {
 
 const TRANSIENT_GATEWAY_STATUSES = new Set([408, 429, 502, 503, 504, 520, 521, 522, 523, 524]);
 
-// When running inside the local Windows desktop bridge, remember if Edge direct CORS works better than the PowerShell proxy
+// Remember if direct cross-origin CORS works better than the local proxy or static same-origin
 let preferDirectRemoteOrigin = false;
 
-function getDesktopRemoteBaseUrl(): string {
+function getFallbackRemoteBaseUrl(): string {
   if (API_BASE_URL) return '';
   if (typeof window === 'undefined') return '';
-  const injected = window.__NEURON_REMOTE_APP_URL__?.trim().replace(/\/+$/, '');
-  if (!injected) return '';
+
   const host = window.location.hostname.toLowerCase();
-  const isLocalHost = host === 'localhost' || host === '127.0.0.1';
-  if (window.__NEURON_DESKTOP_BRIDGE__ || isLocalHost) {
-    return injected;
+  // Inside AI Studio's live dev preview, keep requests on the same ais-dev origin
+  if (host.startsWith('ais-dev-') && !window.__NEURON_DESKTOP_BRIDGE__) {
+    return '';
   }
-  return '';
+
+  const remote = getRemoteApiBaseUrl();
+  if (!remote) return '';
+  const currentOrigin = window.location.origin?.replace(/\/+$/, '');
+  if (remote === currentOrigin) return '';
+  return remote;
 }
 
 function buildDirectRemoteUrl(remoteBase: string, path: string): string {
@@ -79,11 +81,21 @@ async function warmUpApiGateway(parentSignal?: AbortSignal | null): Promise<bool
   parentSignal?.addEventListener('abort', onParentAbort, { once: true });
   const timer = window.setTimeout(() => controller.abort(), 3000);
 
+  const fallbackRemoteBase = getFallbackRemoteBaseUrl();
+  const useDirect =
+    !isNativeShellOrigin() &&
+    Boolean(fallbackRemoteBase) &&
+    preferDirectRemoteOrigin;
+  const healthPath = `/api/health?_w=${Date.now()}`;
+  const targetUrl = useDirect
+    ? buildDirectRemoteUrl(fallbackRemoteBase, healthPath)
+    : buildApiUrl(healthPath);
+
   try {
-    const resp = await fetch(buildApiUrl(`/api/health?_w=${Date.now()}`), {
+    const resp = await fetch(targetUrl, {
       method: 'GET',
       cache: 'no-store',
-      credentials: 'same-origin',
+      credentials: useDirect || isNativeShellOrigin() ? 'omit' : 'same-origin',
       headers: {
         Accept: 'application/json',
         'X-Requested-With': 'NeuronMindClient',
@@ -180,7 +192,7 @@ async function tryDirectRemoteBridgeFallback(
       directUrl,
       { ...init, mode: 'cors' },
       Math.min(timeoutMs, 26000),
-      'include'
+      'omit'
     );
     const hasBackendMarker = directRes.headers.get('x-neuron-api') === '1';
     const isHtml = isGatewayHtmlResponse(directRes);
@@ -202,13 +214,16 @@ export async function resilientApiFetch(
   const maxRetries = Math.max(0, options.retries ?? 1);
   const timeoutMs = Math.max(5000, options.timeoutMs ?? 28000);
   const expectJson = options.expectJson ?? true;
-  const desktopRemoteBase = getDesktopRemoteBaseUrl();
-  const primaryUrl =
-    preferDirectRemoteOrigin && desktopRemoteBase
-      ? buildDirectRemoteUrl(desktopRemoteBase, path)
-      : buildApiUrl(path);
+  const fallbackRemoteBase = getFallbackRemoteBaseUrl();
+  const useDirectPrimary =
+    !isNativeShellOrigin() &&
+    Boolean(fallbackRemoteBase) &&
+    preferDirectRemoteOrigin;
+  const primaryUrl = useDirectPrimary
+    ? buildDirectRemoteUrl(fallbackRemoteBase, path)
+    : buildApiUrl(path);
   const primaryCredentials: RequestCredentials =
-    preferDirectRemoteOrigin && desktopRemoteBase ? 'include' : 'same-origin';
+    useDirectPrimary || isNativeShellOrigin() ? 'omit' : 'same-origin';
 
   let lastError: unknown;
 
@@ -230,12 +245,12 @@ export async function resilientApiFetch(
       const hasBackendMarker = response.headers.get('x-neuron-api') === '1';
       const isBridgeOffline = response.headers.get('x-neuron-bridge-offline') === '1';
 
-      // If the Windows local bridge cannot reach the server (or hit a login HTML page),
-      // try direct browser CORS once (uses Edge's own network/cookies) or fail fast into offline mode.
+      // If the local bridge cannot reach the server (or hit a login HTML page),
+      // try direct browser CORS once or fail fast into offline mode.
       if (isBridgeOffline) {
-        if (desktopRemoteBase) {
+        if (fallbackRemoteBase) {
           const directRes = await tryDirectRemoteBridgeFallback(
-            desktopRemoteBase,
+            fallbackRemoteBase,
             path,
             init,
             timeoutMs,
@@ -248,11 +263,28 @@ export async function resilientApiFetch(
         return response;
       }
 
+      // If same-origin static hosting / unrouted edge returned 404 without hitting Express (X-Neuron-Api: 1),
+      // immediately fall back to the remote Shared App backend without wasting retries.
+      if (response.status === 404 && !hasBackendMarker && fallbackRemoteBase && !useDirectPrimary) {
+        const directRes = await tryDirectRemoteBridgeFallback(
+          fallbackRemoteBase,
+          path,
+          init,
+          timeoutMs,
+          expectJson
+        );
+        if (directRes) {
+          return directRes;
+        }
+        return response;
+      }
+
       // Never multiply-retry genuine API responses that already reached our Express server (X-Neuron-Api: 1).
       // Only retry gateway HTML pages or transient proxy 502/503/504 errors before reaching Express.
       const shouldRetryResponse =
         attempt < maxRetries &&
         !hasBackendMarker &&
+        response.status !== 404 &&
         ((expectJson && isHtml) || TRANSIENT_GATEWAY_STATUSES.has(response.status));
 
       if (shouldRetryResponse) {
@@ -262,10 +294,10 @@ export async function resilientApiFetch(
         continue;
       }
 
-      // On final HTML failure inside the desktop bridge, attempt direct browser CORS fallback
-      if (expectJson && isHtml && !hasBackendMarker && desktopRemoteBase) {
+      // On final HTML failure inside a local bridge/static shell, attempt direct browser CORS fallback
+      if (expectJson && isHtml && !hasBackendMarker && fallbackRemoteBase && !useDirectPrimary) {
         const directRes = await tryDirectRemoteBridgeFallback(
-          desktopRemoteBase,
+          fallbackRemoteBase,
           path,
           init,
           timeoutMs,
@@ -299,9 +331,9 @@ export async function resilientApiFetch(
         continue;
       }
 
-      if (desktopRemoteBase) {
+      if (fallbackRemoteBase && !useDirectPrimary) {
         const directRes = await tryDirectRemoteBridgeFallback(
-          desktopRemoteBase,
+          fallbackRemoteBase,
           path,
           init,
           timeoutMs,
@@ -356,6 +388,14 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
         apiErrObj.message,
         apiErrObj.code ?? 'API_ERROR',
         response.status
+      );
+    }
+
+    if (response.status === 404) {
+      throw new AssistantApiError(
+        'The assistant backend endpoint could not be found at this server URL (404). If you opened the Shared App or another device, re-share/publish the app from AI Studio and refresh this page.',
+        'BACKEND_NOT_FOUND',
+        404
       );
     }
 

@@ -57,10 +57,27 @@ function readDistBundleEntries(
   return entries;
 }
 
+function normalizePublicAppUrl(rawUrl: string): string {
+  const clean = rawUrl.trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(clean);
+    if (parsed.hostname.startsWith('ais-dev-')) {
+      parsed.hostname = parsed.hostname.replace(/^ais-dev-/, 'ais-pre-');
+    }
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return clean;
+  }
+}
+
 function resolvePublicAppUrl(req: Request): string {
+  const publicEnvUrl = process.env.PUBLIC_APP_URL?.trim();
+  if (publicEnvUrl) {
+    return normalizePublicAppUrl(publicEnvUrl);
+  }
   const envUrl = process.env.APP_URL?.trim();
   if (envUrl && envUrl !== 'MY_APP_URL') {
-    return envUrl.replace(/\/+$/, '');
+    return normalizePublicAppUrl(envUrl);
   }
   const host = req.get('host');
   const proto =
@@ -68,7 +85,7 @@ function resolvePublicAppUrl(req: Request): string {
     req.protocol ||
     'https';
   return host
-    ? `${proto}://${host}`
+    ? normalizePublicAppUrl(`${proto}://${host}`)
     : 'https://ais-pre-3cysbecvm4thgw3c4bg56j-545566137884.europe-west2.run.app';
 }
 

@@ -1628,7 +1628,7 @@ export function AssistantWorkspace({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {errorMessage && /Refresh the page/i.test(errorMessage) ? (
+                  {errorMessage && /Refresh (?:the|this) page/i.test(errorMessage) ? (
                     <button
                       type="button"
                       onClick={() => window.location.reload()}
