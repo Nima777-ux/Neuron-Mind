@@ -31,7 +31,6 @@ import {
   Trash2,
   Volume2,
   Wallet,
-  Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -780,11 +779,11 @@ export function AssistantWorkspace({
               prompt: 'یک پروژه کامل React (JSX و CSS) با ساختار استاندارد پوشه src طراحی کن.',
             },
             {
-              title: 'سرعت اینترنت و سلامت باتری',
-              icon: Wifi,
-              section: 'network' as NavigationSection,
-              desc: 'تست واقعی سرعت دانلود، آپلود و پینگ وای‌فای و تحلیل سلامت و استهلاک باتری لپ‌تاپ.',
-              prompt: 'راهکارهای بهبود سرعت وای‌فای و افزایش طول عمر باتری لپ‌تاپ چیست؟',
+              title: 'سلامت باتری لپ‌تاپ',
+              icon: BatteryCharging,
+              section: 'battery' as NavigationSection,
+              desc: 'تحلیل سلامت، ظرفیت طراحی و فرسودگی باتری لپ‌تاپ.',
+              prompt: 'راهکارهای افزایش طول عمر باتری لپ‌تاپ چیست؟',
             },
           ]
         : [
@@ -824,11 +823,11 @@ export function AssistantWorkspace({
               prompt: 'Design a React project folder structure with components, hooks, and styling.',
             },
             {
-              title: 'Internet Speed & Battery Health',
-              icon: Wifi,
-              section: 'network' as NavigationSection,
-              desc: 'Run live Wi-Fi download/upload speed tests, domain latency checks, and battery wear diagnostics.',
-              prompt: 'Explain how to diagnose slow Wi-Fi latency and reduce laptop battery wear.',
+              title: 'Laptop Battery Health',
+              icon: BatteryCharging,
+              section: 'battery' as NavigationSection,
+              desc: 'Inspect battery wear, charge capacity, and power diagnostics.',
+              prompt: 'Explain how to reduce laptop battery wear and extend battery lifespan.',
             },
           ],
     [language]
@@ -882,13 +881,13 @@ export function AssistantWorkspace({
         prompt: language === 'fa' ? 'یک پروژه React آماده بساز.' : 'Generate a React JSX/CSS project structure.',
       },
       {
-        id: 'network-battery',
-        name: language === 'fa' ? 'ابزار شبکه و سلامت باتری' : 'Internet Speed & Battery Health',
+        id: 'battery-health',
+        name: language === 'fa' ? 'سلامت باتری' : 'Battery Health Monitor',
         connected: true,
         section: 'battery' as NavigationSection,
         icon: BatteryCharging,
-        tools: 'wifi_speed_test · dns_http_check · battery_telemetry · powercfg_wear_analyzer',
-        prompt: language === 'fa' ? 'سلامت باتری و سرعت وای‌فای را چگونه بررسی کنم؟' : 'How can I check Wi-Fi speed and battery wear health?',
+        tools: 'battery_telemetry · powercfg_wear_analyzer',
+        prompt: language === 'fa' ? 'چگونه سلامت باتری لپ‌تاپ را بررسی کنم؟' : 'How can I check my laptop battery wear health?',
       },
       {
         id: 'vault-finance',

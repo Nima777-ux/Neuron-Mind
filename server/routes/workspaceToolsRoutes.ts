@@ -1,5 +1,3 @@
-import crypto from 'node:crypto';
-import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +21,6 @@ import {
 } from '../services/projectBuilderService.ts';
 import {
   formatUpstreamErrorMessage,
-  isPublicHttpUrl,
 } from '../services/researchService.ts';
 
 const ALLOWED_STACKS = new Set<ProjectStack>([
@@ -278,143 +275,7 @@ export function createWorkspaceToolsRouter(): Router {
     });
   });
 
-  // 5. Internet & Wi-Fi Speed Test + Network Diagnostics
-  router.get('/network/info', (req: Request, res: Response) => {
-    const interfaces = os.networkInterfaces();
-    const activeInterfaces: Array<{
-      name: string;
-      family: string;
-      address: string;
-      internal: boolean;
-    }> = [];
-
-    for (const [name, list] of Object.entries(interfaces)) {
-      if (!list) continue;
-      for (const item of list) {
-        if (!item.internal) {
-          activeInterfaces.push({
-            name,
-            family: item.family,
-            address: item.address,
-            internal: item.internal,
-          });
-        }
-      }
-    }
-
-    const forwarded = req.headers['x-forwarded-for'];
-    const clientIp = Array.isArray(forwarded)
-      ? forwarded[0]
-      : typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : req.ip || 'unknown';
-
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      clientIp,
-      serverHost: os.hostname(),
-      activeInterfaces: activeInterfaces.slice(0, 12),
-      timestamp: new Date().toISOString(),
-    });
-  });
-
-  router.get('/network/ping', (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, ts: Date.now() });
-  });
-
-  router.get('/network/speedtest-download', (req: Request, res: Response) => {
-    const rawBytes = Number(req.query.bytes ?? 1024 * 1024);
-    const bytes = Math.max(64 * 1024, Math.min(20 * 1024 * 1024, Math.floor(rawBytes || 1024 * 1024)));
-    // Use high-entropy random chunk repeated to fill requested length cleanly
-    const seedChunk = crypto.randomBytes(64 * 1024);
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Length', String(bytes));
-
-    let sent = 0;
-    while (sent < bytes) {
-      const remaining = bytes - sent;
-      const slice = remaining >= seedChunk.byteLength ? seedChunk : seedChunk.subarray(0, remaining);
-      res.write(slice);
-      sent += slice.byteLength;
-    }
-    res.end();
-  });
-
-  router.post('/network/speedtest-upload', (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const contentLengthHeader = Number(req.headers['content-length'] ?? 0);
-    const bodySize =
-      typeof req.body?.payload === 'string'
-        ? Buffer.byteLength(req.body.payload, 'utf8')
-        : contentLengthHeader;
-    res.json({ ok: true, receivedBytes: bodySize, ts: Date.now() });
-  });
-
-  router.post('/network/check-host', async (req: Request, res: Response) => {
-    const rawInput = typeof req.body?.target === 'string' ? req.body.target.trim() : '';
-    if (!rawInput) {
-      res.status(400).json({
-        error: { code: 'INVALID_INPUT', message: 'Enter a domain or URL to inspect.' },
-      });
-      return;
-    }
-
-    const normalizedUrl = /^https?:\/\//i.test(rawInput) ? rawInput : `https://${rawInput}`;
-    try {
-      const parsed = isPublicHttpUrl(normalizedUrl);
-      const t0 = performance.now();
-      const lookup = await dns.lookup(parsed.hostname);
-      const dnsMs = Math.round(performance.now() - t0);
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 9000);
-      const tHttp = performance.now();
-      let statusCode = 0;
-      let reachable = false;
-      let finalUrl = parsed.toString();
-
-      try {
-        const resp = await fetch(parsed.toString(), {
-          method: 'HEAD',
-          redirect: 'follow',
-          signal: controller.signal,
-        });
-        statusCode = resp.status;
-        reachable = true;
-        finalUrl = resp.url || finalUrl;
-      } catch {
-        const respGet = await fetch(parsed.toString(), {
-          method: 'GET',
-          redirect: 'follow',
-          signal: controller.signal,
-        });
-        await respGet.body?.cancel().catch(() => undefined);
-        statusCode = respGet.status;
-        reachable = true;
-        finalUrl = respGet.url || finalUrl;
-      } finally {
-        clearTimeout(timer);
-      }
-
-      const httpMs = Math.round(performance.now() - tHttp);
-      res.json({
-        url: finalUrl,
-        hostname: parsed.hostname,
-        resolvedIp: lookup.address,
-        ipFamily: lookup.family,
-        dnsLatencyMs: dnsMs,
-        httpLatencyMs: httpMs,
-        statusCode,
-        reachable,
-      });
-    } catch (error) {
-      sendError(res, error);
-    }
-  });
-
-  // 6. Image-to-3D Model Generator (Multimodal Gemini Vision -> 3D Blueprint)
+  // 5. Image-to-3D Model Generator (Multimodal Gemini Vision -> 3D Blueprint)
   router.post('/model3d/generate', async (req: Request, res: Response) => {
     const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : '';
     const mimeType =

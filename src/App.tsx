@@ -10,7 +10,6 @@ import { BatteryHealthView } from './components/modules/BatteryHealthView';
 import { DevWorkbenchView } from './components/modules/DevWorkbenchView';
 import { FilesView } from './components/modules/FilesView';
 import { HubView } from './components/modules/HubView';
-import { InternetToolsView } from './components/modules/InternetToolsView';
 import { Model3DStudioView } from './components/modules/Model3DStudioView';
 import { OfficeStudioView } from './components/modules/OfficeStudioView';
 import { ResearchWebView } from './components/modules/ResearchWebView';
@@ -348,7 +347,6 @@ function AssistantShell() {
       'model3d',
       'research',
       'workbench',
-      'network',
       'battery',
       'hub',
       'settings',
@@ -1395,12 +1393,6 @@ function AssistantShell() {
               onInsertTableRow={extended.insertTableRow}
               onDeleteTableRow={extended.deleteTableRow}
               onDeleteDataTable={extended.deleteDataTable}
-              onDraftInAssistant={handleDraftInAssistant}
-              onLogActivity={extended.logActivity}
-            />
-          ) : activeSection === 'network' ? (
-            <InternetToolsView
-              isOnline={store.isOnline}
               onDraftInAssistant={handleDraftInAssistant}
               onLogActivity={extended.logActivity}
             />

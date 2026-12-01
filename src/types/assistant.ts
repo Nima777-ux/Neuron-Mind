@@ -8,7 +8,6 @@ export type NavigationSection =
   | 'model3d'
   | 'research'
   | 'workbench'
-  | 'network'
   | 'battery'
   | 'hub'
   | 'settings';

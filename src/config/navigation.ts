@@ -9,7 +9,6 @@ import {
   FolderOpen,
   Globe,
   Settings,
-  Wifi,
   type LucideIcon,
 } from 'lucide-react';
 import type { NavigationSection } from '../types/assistant';
@@ -62,12 +61,6 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     id: 'workbench',
     label: 'Dev & Data',
     icon: Code2,
-    group: 'modules',
-  },
-  {
-    id: 'network',
-    label: 'Internet & Speed',
-    icon: Wifi,
     group: 'modules',
   },
   {

@@ -14,7 +14,6 @@ export interface TranslationDictionary {
     automations: string;
     research: string;
     workbench: string;
-    network: string;
     battery: string;
     hub: string;
     settings: string;
@@ -668,7 +667,6 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       automations: 'Automations',
       research: 'Research & Web',
       workbench: 'Dev & Data',
-      network: 'Internet & Speed',
       battery: 'Battery Health',
       hub: 'Vault & Finance',
       settings: 'Settings',
@@ -1330,7 +1328,6 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       automations: 'خودکارسازی',
       research: 'تحقیق و وب',
       workbench: 'کد و پایگاه‌داده',
-      network: 'اینترنت و سرعت',
       battery: 'سلامت باتری',
       hub: 'گاوصندوق و مالی',
       settings: 'تنظیمات',
