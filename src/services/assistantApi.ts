@@ -61,7 +61,7 @@ export async function sendChatMessage(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     },
-    { retries: 1, timeoutMs: 26000 }
+    { retries: 2, timeoutMs: 30000 }
   );
 }
 
@@ -76,7 +76,7 @@ export async function submitClientToolResults(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     },
-    { retries: 1, timeoutMs: 26000 }
+    { retries: 2, timeoutMs: 30000 }
   );
 }
 

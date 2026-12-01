@@ -75,6 +75,95 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
+let inFlightIframeRefresh: Promise<boolean> | null = null;
+
+async function refreshGatewaySessionViaIframe(parentSignal?: AbortSignal | null): Promise<boolean> {
+  if (typeof document === 'undefined' || isNativeShellOrigin()) {
+    return false;
+  }
+  if (parentSignal?.aborted) {
+    return false;
+  }
+  if (inFlightIframeRefresh) {
+    return inFlightIframeRefresh;
+  }
+
+  inFlightIframeRefresh = new Promise<boolean>((resolve) => {
+    const parent = document.body || document.documentElement;
+    if (!parent) {
+      resolve(false);
+      return;
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.tabIndex = -1;
+    iframe.style.cssText =
+      'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;border:0;left:-9999px;top:-9999px;';
+
+    let settled = false;
+    let totalTimer = 0;
+    let postCheckTimer = 0;
+
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(totalTimer);
+      window.clearTimeout(postCheckTimer);
+      parentSignal?.removeEventListener('abort', onAbort);
+      iframe.removeEventListener('load', onLoad);
+      iframe.removeEventListener('error', onError);
+      try {
+        iframe.remove();
+      } catch {
+        // Ignore DOM removal errors
+      }
+      resolve(ok);
+    };
+
+    const onAbort = () => finish(false);
+    parentSignal?.addEventListener('abort', onAbort, { once: true });
+
+    const onError = () => finish(false);
+
+    const onLoad = () => {
+      try {
+        const doc = iframe.contentDocument;
+        const href = doc?.location?.href || '';
+        const pathname = doc?.location?.pathname || '';
+        const bodyText = (doc?.body?.textContent || '').trim();
+
+        if (pathname.includes('/api/health') || (bodyText.startsWith('{') && bodyText.includes('"ok"'))) {
+          finish(true);
+          return;
+        }
+
+        // Wait for __cookie_check.html inline script to set the cookie and redirect back to /api/health
+        if (href.includes('__cookie_check') || bodyText.includes('verifyCanSetCookies')) {
+          window.clearTimeout(postCheckTimer);
+          postCheckTimer = window.setTimeout(() => finish(true), 2200);
+          return;
+        }
+
+        finish(false);
+      } catch {
+        // Cross-origin navigation (e.g. accounts.google.com sign-in) cannot auto-complete silently
+        finish(false);
+      }
+    };
+
+    totalTimer = window.setTimeout(() => finish(false), 4500);
+    iframe.addEventListener('load', onLoad);
+    iframe.addEventListener('error', onError);
+    iframe.src = buildApiUrl(`/api/health?_iframe_refresh=${Date.now()}`);
+    parent.appendChild(iframe);
+  }).finally(() => {
+    inFlightIframeRefresh = null;
+  });
+
+  return inFlightIframeRefresh;
+}
+
 async function warmUpApiGateway(parentSignal?: AbortSignal | null): Promise<boolean> {
   const controller = new AbortController();
   const onParentAbort = () => controller.abort();
@@ -280,7 +369,7 @@ export async function resilientApiFetch(
       }
 
       // Never multiply-retry genuine API responses that already reached our Express server (X-Neuron-Api: 1).
-      // Only retry gateway HTML pages or transient proxy 502/503/504 errors before reaching Express.
+      // Retry gateway HTML pages (including 200 __cookie_check or 405 POST redirects) or transient proxy errors.
       const shouldRetryResponse =
         attempt < maxRetries &&
         !hasBackendMarker &&
@@ -288,8 +377,12 @@ export async function resilientApiFetch(
         ((expectJson && isHtml) || TRANSIENT_GATEWAY_STATUSES.has(response.status));
 
       if (shouldRetryResponse) {
-        const backoffMs = Math.min(1000, 300 * 2 ** attempt);
-        await sleep(backoffMs, init.signal);
+        if (expectJson && isHtml && !useDirectPrimary && !isNativeShellOrigin()) {
+          await refreshGatewaySessionViaIframe(init.signal);
+        } else {
+          const backoffMs = Math.min(1000, 300 * 2 ** attempt);
+          await sleep(backoffMs, init.signal);
+        }
         await warmUpApiGateway(init.signal);
         continue;
       }
@@ -375,11 +468,24 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
     }
   }
 
-  const trimmedLower = rawText.trim().slice(0, 300).toLowerCase();
+  const sampleLower = rawText.trim().slice(0, 12000).toLowerCase();
+  const trimmedLower = sampleLower.slice(0, 300);
   const looksLikeHtml =
     contentType.includes('text/html') ||
     trimmedLower.startsWith('<!doctype') ||
     trimmedLower.startsWith('<html');
+
+  const looksLikeAuthHtml =
+    looksLikeHtml &&
+    (response.redirected ||
+      response.url.includes('accounts.google.com') ||
+      response.url.includes('__cookie_check') ||
+      sampleLower.includes('__cookie_check') ||
+      sampleLower.includes('verifycansetcookies') ||
+      sampleLower.includes('aistudio_auth_flow') ||
+      sampleLower.includes('action required to load your app') ||
+      sampleLower.includes('accounts.google') ||
+      sampleLower.includes('sign in'));
 
   if (!response.ok) {
     const apiErrObj = payload?.error as { message?: string; code?: string } | undefined;
@@ -396,6 +502,14 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
         'The assistant backend endpoint could not be found at this server URL (404). If you opened the Shared App or another device, re-share/publish the app from AI Studio and refresh this page.',
         'BACKEND_NOT_FOUND',
         404
+      );
+    }
+
+    if (looksLikeAuthHtml) {
+      throw new AssistantApiError(
+        'Your browser session cookie was refreshed or reset by the gateway/VPN. Click Retry or Reload to send again.',
+        'GATEWAY_AUTH_REDIRECT',
+        response.status
       );
     }
 
@@ -416,19 +530,13 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
 
   if (!payload) {
     if (looksLikeHtml) {
-      const looksLikeAuthRedirect =
-        response.redirected ||
-        response.url.includes('accounts.google.com') ||
-        trimmedLower.includes('sign in') ||
-        trimmedLower.includes('accounts.google');
-
-      const msg = looksLikeAuthRedirect
-        ? 'Your browser preview session was reset after a network/VPN change. Refresh the page once to re-establish the session, then send again.'
+      const msg = looksLikeAuthHtml
+        ? 'Your browser session cookie was refreshed or reset by the gateway/VPN. Click Retry or Reload to send again.'
         : 'The connection gateway or VPN returned an HTML page instead of API data. Try retrying once, refreshing the page, or toggling VPN.';
 
       throw new AssistantApiError(
         msg,
-        looksLikeAuthRedirect ? 'GATEWAY_AUTH_REDIRECT' : 'GATEWAY_HTML_BLOCKED',
+        looksLikeAuthHtml ? 'GATEWAY_AUTH_REDIRECT' : 'GATEWAY_HTML_BLOCKED',
         response.status || 502
       );
     }

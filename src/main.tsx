@@ -27,6 +27,20 @@ if (isDesktopLocalBridge || !import.meta.env.PROD) {
     onNeedRefresh() {
       void updateSW(true);
     },
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      const checkUpdate = () => {
+        if (navigator.onLine) {
+          void registration.update().catch(() => undefined);
+        }
+      };
+      window.addEventListener('online', checkUpdate);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkUpdate();
+        }
+      });
+    },
   });
 }
 

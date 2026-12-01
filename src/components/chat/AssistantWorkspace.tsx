@@ -68,6 +68,7 @@ interface AssistantWorkspaceProps {
   onNewConversation: () => void;
   onDeleteConversation: (conversationId: string) => void;
   onSendMessage: (content: string, attachments?: ChatAttachment[]) => Promise<void>;
+  onRetryLastMessage?: () => void;
   isSending: boolean;
   sendingStatusText?: string | null;
   isOnline: boolean;
@@ -264,6 +265,7 @@ export function AssistantWorkspace({
   onNewConversation,
   onDeleteConversation,
   onSendMessage,
+  onRetryLastMessage,
   isSending,
   sendingStatusText,
   isOnline,
@@ -1628,7 +1630,18 @@ export function AssistantWorkspace({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {errorMessage && /Refresh (?:the|this) page/i.test(errorMessage) ? (
+                  {errorMessage && onRetryLastMessage ? (
+                    <button
+                      type="button"
+                      disabled={isSending}
+                      onClick={onRetryLastMessage}
+                      className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#102A5C] text-white hover:bg-[#0B1B3B] disabled:opacity-60 rounded-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <span>{language === 'fa' ? 'تلاش مجدد' : 'Retry'}</span>
+                    </button>
+                  ) : null}
+                  {errorMessage && /Reload|Refresh (?:the|this) page/i.test(errorMessage) ? (
                     <button
                       type="button"
                       onClick={() => window.location.reload()}

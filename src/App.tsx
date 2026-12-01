@@ -90,6 +90,8 @@ function AssistantShell() {
   const [isSending, setIsSending] = useState(false);
   const [sendingStatusText, setSendingStatusText] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [canRetryLastMessage, setCanRetryLastMessage] = useState(false);
+  const lastFailedMessageRef = useRef<{ content: string; attachments?: ChatAttachment[] } | null>(null);
 
   const {
     user,
@@ -696,9 +698,13 @@ function AssistantShell() {
     if (!store.isOnline) {
       setIsSending(true);
       setChatError(null);
+      setCanRetryLastMessage(false);
+      lastFailedMessageRef.current = null;
       try {
         await runOfflineChatTurn(content, effectiveLanguage, detected, attachments);
       } catch (error) {
+        lastFailedMessageRef.current = { content, attachments };
+        setCanRetryLastMessage(true);
         setChatError(
           error instanceof Error ? error.message : 'Offline command failed.'
         );
@@ -711,6 +717,8 @@ function AssistantShell() {
     setIsSending(true);
     setSendingStatusText(null);
     setChatError(null);
+    setCanRetryLastMessage(false);
+    lastFailedMessageRef.current = null;
     try {
       const attachmentPreviews = attachments
         ?.filter((a) => a.kind === 'image' && Boolean(a.base64Data))
@@ -1000,6 +1008,8 @@ function AssistantShell() {
           : error instanceof Error
             ? error.message
             : 'Failed to send message.';
+      lastFailedMessageRef.current = { content, attachments };
+      setCanRetryLastMessage(true);
       setChatError(msg);
       extended.logActivity({
         category: 'agent',
@@ -1011,6 +1021,12 @@ function AssistantShell() {
       setSendingStatusText(null);
       setIsSending(false);
     }
+  };
+
+  const handleRetryLastMessage = () => {
+    const failed = lastFailedMessageRef.current;
+    if (!failed || isSending) return;
+    void handleSendMessage(failed.content, failed.attachments);
   };
 
   const handleDraftInAssistant = (prompt: string) => {
@@ -1277,15 +1293,22 @@ function AssistantShell() {
               onSelectConversation={(id) => {
                 setActiveConversationId(id);
                 setChatError(null);
+                setCanRetryLastMessage(false);
+                lastFailedMessageRef.current = null;
               }}
               onNewConversation={() => void handleNewConversation()}
               onDeleteConversation={handleDeleteConversation}
               onSendMessage={handleSendMessage}
+              onRetryLastMessage={canRetryLastMessage ? handleRetryLastMessage : undefined}
               isSending={isSending}
               sendingStatusText={sendingStatusText}
               isOnline={store.isOnline}
               errorMessage={chatError}
-              onClearError={() => setChatError(null)}
+              onClearError={() => {
+                setChatError(null);
+                setCanRetryLastMessage(false);
+                lastFailedMessageRef.current = null;
+              }}
               readiness={store.readiness}
               modules={
                 store.modules.length > 0 ? store.modules : DEFAULT_OFFLINE_MODULES

@@ -101,7 +101,7 @@ export interface GenerateAssistantReplyInput {
 }
 
 const MAX_TOOL_STEPS = 12;
-const REQUEST_BUDGET_MS = 20000;
+const REQUEST_BUDGET_MS = 26000;
 const MODEL_COOLDOWN_MS = 25000;
 const modelCooldownUntil = new Map<string, number>();
 
@@ -203,7 +203,7 @@ async function generateWithModelFallback(params: {
       break;
     }
     const hasNextAttempt = i < attemptOrder.length - 1;
-    const maxForAttempt = hasNextAttempt ? 11000 : 9500;
+    const maxForAttempt = hasNextAttempt ? 12500 : 12000;
     const attemptTimeoutMs = Math.max(8500, Math.min(remainingMs, maxForAttempt));
     const attemptClient = attemptTimeoutMs !== 22000 ? createGeminiClient(attemptTimeoutMs) : ai;
     const t0 = Date.now();
