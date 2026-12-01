@@ -7,7 +7,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/languageContext';
 import { GOOGLE_CLOUD_PROJECT_NUMBER } from '../../lib/firebase/firebase';
 import { useAuth } from '../../lib/firebase/authContext';
@@ -71,7 +71,13 @@ export function CalendarView({
   const [title, setTitle] = useState('');
   const [startTime, setStartTime] = useState('');
   const [location, setLocation] = useState('');
-  const [pushToGoogle, setPushToGoogle] = useState(false);
+  const [pushToGoogle, setPushToGoogle] = useState(() => Boolean(googleAccessToken));
+
+  useEffect(() => {
+    if (googleAccessToken) {
+      setPushToGoogle(true);
+    }
+  }, [googleAccessToken]);
 
   // Optional Scheduled Action at Event Time
   const [actionType, setActionType] = useState<ScheduledActionType>('none');
@@ -151,33 +157,36 @@ export function CalendarView({
       });
     }
 
-    if (pushToGoogle && googleAccessToken && isOnline) {
-      try {
-        setApiDisabledInfo(null);
-        await createGoogleCalendarEvent({
-          accessToken: googleAccessToken,
-          title: cleanTitle,
-          startTime: cleanStart,
-          location: cleanLoc,
-        });
-        onLogActivity({
-          category: 'agent',
-          title: `Created Google Calendar event: ${cleanTitle}`,
-          details: cleanStart,
-          status: 'success',
-        });
-      } catch (err) {
-        if (err instanceof WorkspaceApiDisabledError) {
-          setApiDisabledInfo({
-            gmailEnableUrl: err.gmailEnableUrl,
-            calendarEnableUrl: err.calendarEnableUrl,
+    if (pushToGoogle && isOnline) {
+      const token = googleAccessToken;
+      if (token) {
+        try {
+          setApiDisabledInfo(null);
+          await createGoogleCalendarEvent({
+            accessToken: token,
+            title: cleanTitle,
+            startTime: cleanStart,
+            location: cleanLoc,
           });
-        } else if (err instanceof WorkspaceAuthExpiredError) {
-          clearGoogleAccessToken();
+          onLogActivity({
+            category: 'agent',
+            title: `Created Google Calendar event: ${cleanTitle}`,
+            details: cleanStart,
+            status: 'success',
+          });
+        } catch (err) {
+          if (err instanceof WorkspaceApiDisabledError) {
+            setApiDisabledInfo({
+              gmailEnableUrl: err.gmailEnableUrl,
+              calendarEnableUrl: err.calendarEnableUrl,
+            });
+          } else if (err instanceof WorkspaceAuthExpiredError) {
+            clearGoogleAccessToken();
+          }
+          setGoogleError(
+            err instanceof Error ? err.message : 'Unable to push event to Google Calendar.'
+          );
         }
-        setGoogleError(
-          err instanceof Error ? err.message : 'Unable to push event to Google Calendar.'
-        );
       }
     }
 
@@ -260,15 +269,15 @@ export function CalendarView({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#071126] px-4 lg:px-8 py-8">
+    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#18181B] px-4 lg:px-8 py-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-2">
-            <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-blue-300/80">{t.calendar.kicker}</p>
-            <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-slate-100">
+            <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-zinc-400">{t.calendar.kicker}</p>
+            <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-zinc-100">
               {t.calendar.title}
             </h2>
-            <p className="text-sm lg:text-base text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+            <p className="text-sm lg:text-base text-slate-600 dark:text-zinc-300 max-w-2xl leading-relaxed">
               {t.calendar.subtitle}
             </p>
           </div>
@@ -278,7 +287,7 @@ export function CalendarView({
                 type="button"
                 disabled={syncingGoogle || !isOnline}
                 onClick={() => void handleSyncFromGoogle()}
-                className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-[#102A5C] dark:text-blue-200 bg-white dark:bg-[#0D1B36] border border-blue-900/20 dark:border-blue-400/25 hover:bg-[#EAF0FA] dark:hover:bg-[#132852] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-[#102A5C] dark:text-zinc-200 bg-white dark:bg-[#1E1E22] border border-blue-900/20 dark:border-zinc-700 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${syncingGoogle ? 'animate-spin' : ''}`}
@@ -300,7 +309,7 @@ export function CalendarView({
                     }
                   });
                 }}
-                className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-[#1F1F1F] dark:text-slate-100 bg-white dark:bg-[#0D1B36] border border-[#747775]/45 dark:border-blue-400/30 hover:bg-slate-50 dark:hover:bg-[#132852] disabled:opacity-50 rounded-lg shadow-xs transition-colors whitespace-nowrap"
+                className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-[#1F1F1F] dark:text-zinc-100 bg-white dark:bg-[#1E1E22] border border-[#747775]/45 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-[#27272B] disabled:opacity-50 rounded-lg shadow-xs transition-colors whitespace-nowrap"
               >
                 <svg className="h-4 w-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -314,7 +323,7 @@ export function CalendarView({
             <button
               type="button"
               onClick={() => onDraftInAssistant(t.calendar.askAssistantPrompt)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 rounded-lg transition-colors whitespace-nowrap"
             >
               <span>{t.calendar.askAssistant}</span>
               <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -340,7 +349,7 @@ export function CalendarView({
                 href={`https://console.cloud.google.com/apis/library/gmail.googleapis.com?project=${GOOGLE_CLOUD_PROJECT_NUMBER}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#0D1B36] border border-amber-400/50 text-[#0B1B3B] dark:text-slate-100 text-xs font-medium hover:bg-amber-100/60"
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#1E1E22] border border-amber-400/50 text-[#0B1B3B] dark:text-zinc-100 text-xs font-medium hover:bg-amber-100/60"
               >
                 <span>{t.emails.enableGmailApi}</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -374,7 +383,7 @@ export function CalendarView({
         ) : null}
 
         {googleNotice ? (
-          <div className="p-3 rounded-xl border border-blue-900/15 dark:border-blue-400/25 bg-[#EAF0FA] dark:bg-[#132852] text-xs text-[#102A5C] dark:text-blue-200 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-xl border border-blue-900/15 dark:border-zinc-700 bg-[#EAF0FA] dark:bg-[#27272B] text-xs text-[#102A5C] dark:text-zinc-200 flex items-center justify-between gap-2">
             <span>{googleNotice}</span>
             <button
               type="button"
@@ -387,21 +396,21 @@ export function CalendarView({
         ) : null}
 
         {!googleAccessToken ? (
-          <section className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/25 bg-[#EAF0FA]/60 dark:bg-[#132852] space-y-2.5">
-            <h3 className="text-xs sm:text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+          <section className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-700 bg-[#EAF0FA]/60 dark:bg-[#27272B] space-y-2.5">
+            <h3 className="text-xs sm:text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
               {t.emails.nextStepsTitle}
             </h3>
-            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-zinc-300">
               <li className="flex items-baseline gap-2">
-                <span className="font-mono text-[#1E3A8A]/75 dark:text-blue-300/80 shrink-0">01.</span>
+                <span className="font-mono text-[#1E3A8A]/75 dark:text-zinc-400 shrink-0">01.</span>
                 <span>{t.emails.step1}</span>
               </li>
               <li className="flex items-baseline gap-2">
-                <span className="font-mono text-[#1E3A8A]/75 dark:text-blue-300/80 shrink-0">02.</span>
+                <span className="font-mono text-[#1E3A8A]/75 dark:text-zinc-400 shrink-0">02.</span>
                 <span>{t.emails.step2}</span>
               </li>
               <li className="flex items-baseline gap-2">
-                <span className="font-mono text-[#1E3A8A]/75 dark:text-blue-300/80 shrink-0">03.</span>
+                <span className="font-mono text-[#1E3A8A]/75 dark:text-zinc-400 shrink-0">03.</span>
                 <span>{t.emails.step3}</span>
               </li>
             </ul>
@@ -410,7 +419,7 @@ export function CalendarView({
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3"
+          className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
@@ -419,7 +428,7 @@ export function CalendarView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t.calendar.eventTitlePlaceholder}
-              className="min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+              className="min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
             />
             <div className="flex items-center gap-2">
               <input
@@ -427,12 +436,12 @@ export function CalendarView({
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 aria-label={t.calendar.startTimeLabel}
-                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 font-mono focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleSetOneMinFromNow}
-                className="min-h-[44px] inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#EAF0FA] dark:bg-[#132852] hover:bg-blue-100 dark:hover:bg-[#1A3568] text-[#102A5C] dark:text-blue-200 whitespace-nowrap shrink-0"
+                className="min-h-[44px] inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#EAF0FA] dark:bg-[#27272B] hover:bg-blue-100 dark:hover:bg-[#323238] text-[#102A5C] dark:text-zinc-200 whitespace-nowrap shrink-0"
               >
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.calendar.quickTestOneMin}</span>
@@ -447,12 +456,12 @@ export function CalendarView({
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder={t.calendar.locationPlaceholder}
-              className="flex-1 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+              className="flex-1 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!title.trim() || !startTime.trim()}
-              className="min-h-[44px] px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {t.calendar.addButton}
             </button>
@@ -463,8 +472,8 @@ export function CalendarView({
           ) : null}
 
           {onSetScheduledAction ? (
-            <div className="pt-2 border-t border-blue-950/10 dark:border-blue-400/15 space-y-2">
-              <label className="block text-xs font-medium text-[#102A5C] dark:text-blue-300">
+            <div className="pt-2 border-t border-blue-950/10 dark:border-zinc-800 space-y-2">
+              <label className="block text-xs font-medium text-[#102A5C] dark:text-zinc-300">
                 {t.calendar.scheduledActionLabel}
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -476,13 +485,13 @@ export function CalendarView({
                     setActionExtra('');
                     setFormError(null);
                   }}
-                  className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100"
+                  className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100"
                 >
-                  <option value="none" className="bg-white dark:bg-[#0D1B36]">{t.calendar.actionNone}</option>
-                  <option value="create_folder" className="bg-white dark:bg-[#0D1B36]">{t.calendar.actionCreateFolder}</option>
-                  <option value="download_url" className="bg-white dark:bg-[#0D1B36]">{t.calendar.actionDownloadUrl}</option>
-                  <option value="create_task" className="bg-white dark:bg-[#0D1B36]">{t.calendar.actionCreateTask}</option>
-                  <option value="create_document" className="bg-white dark:bg-[#0D1B36]">{t.calendar.actionCreateDocument}</option>
+                  <option value="none" className="bg-white dark:bg-[#1E1E22]">{t.calendar.actionNone}</option>
+                  <option value="create_folder" className="bg-white dark:bg-[#1E1E22]">{t.calendar.actionCreateFolder}</option>
+                  <option value="download_url" className="bg-white dark:bg-[#1E1E22]">{t.calendar.actionDownloadUrl}</option>
+                  <option value="create_task" className="bg-white dark:bg-[#1E1E22]">{t.calendar.actionCreateTask}</option>
+                  <option value="create_document" className="bg-white dark:bg-[#1E1E22]">{t.calendar.actionCreateDocument}</option>
                 </select>
 
                 {actionType === 'create_folder' ? (
@@ -492,7 +501,7 @@ export function CalendarView({
                     value={actionValue}
                     onChange={(e) => setActionValue(e.target.value)}
                     placeholder={t.calendar.actionFolderPlaceholder}
-                    className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                 ) : actionType === 'download_url' ? (
                   <input
@@ -501,7 +510,7 @@ export function CalendarView({
                     value={actionValue}
                     onChange={(e) => setActionValue(e.target.value)}
                     placeholder={t.calendar.actionUrlPlaceholder}
-                    className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                 ) : actionType === 'create_task' ? (
                   <div className="flex items-center gap-2">
@@ -511,16 +520,16 @@ export function CalendarView({
                       value={actionValue}
                       onChange={(e) => setActionValue(e.target.value)}
                       placeholder={t.calendar.actionTaskPlaceholder}
-                      className="flex-1 min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                      className="flex-1 min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                     />
                     <select
                       value={taskPriority}
                       onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                      className="min-h-[40px] px-2.5 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100"
+                      className="min-h-[40px] px-2.5 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100"
                     >
-                      <option value="low" className="bg-white dark:bg-[#0D1B36]">{t.tasks.priorityLow}</option>
-                      <option value="medium" className="bg-white dark:bg-[#0D1B36]">{t.tasks.priorityMedium}</option>
-                      <option value="high" className="bg-white dark:bg-[#0D1B36]">{t.tasks.priorityHigh}</option>
+                      <option value="low" className="bg-white dark:bg-[#1E1E22]">{t.tasks.priorityLow}</option>
+                      <option value="medium" className="bg-white dark:bg-[#1E1E22]">{t.tasks.priorityMedium}</option>
+                      <option value="high" className="bg-white dark:bg-[#1E1E22]">{t.tasks.priorityHigh}</option>
                     </select>
                   </div>
                 ) : actionType === 'create_document' ? (
@@ -530,7 +539,7 @@ export function CalendarView({
                     value={actionValue}
                     onChange={(e) => setActionValue(e.target.value)}
                     placeholder={t.calendar.actionDocPlaceholder}
-                    className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[40px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                 ) : null}
               </div>
@@ -541,19 +550,19 @@ export function CalendarView({
                   value={actionExtra}
                   onChange={(e) => setActionExtra(e.target.value)}
                   placeholder={t.files.contentPlaceholder}
-                  className="w-full min-h-[38px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="w-full min-h-[38px] px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
               ) : null}
             </div>
           ) : null}
 
           {googleAccessToken ? (
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={pushToGoogle}
                 onChange={(e) => setPushToGoogle(e.target.checked)}
-                className="h-4 w-4 rounded border-blue-900/30 dark:border-blue-400/40 text-[#102A5C] dark:accent-blue-500"
+                className="h-4 w-4 rounded border-blue-900/30 dark:border-zinc-600 text-[#102A5C] dark:accent-zinc-400"
               />
               <span>{t.calendar.pushToGoogleLabel}</span>
             </label>
@@ -561,38 +570,38 @@ export function CalendarView({
         </form>
 
         {events.length === 0 ? (
-          <div className="p-8 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-center space-y-1.5">
-            <p className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">{t.calendar.emptyTitle}</p>
-            <p className="text-xs text-slate-600 dark:text-slate-300">{t.calendar.emptySubtitle}</p>
+          <div className="p-8 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-center space-y-1.5">
+            <p className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">{t.calendar.emptyTitle}</p>
+            <p className="text-xs text-slate-600 dark:text-zinc-300">{t.calendar.emptySubtitle}</p>
           </div>
         ) : (
-          <ul className="divide-y divide-blue-950/10 dark:divide-blue-400/15 border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl overflow-hidden">
+          <ul className="divide-y divide-blue-950/10 dark:divide-zinc-800 border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl overflow-hidden">
             {events.map((ev) => {
               const linked = scheduledActions.find((a) => a.eventId === ev.id);
               return (
                 <li
                   key={ev.id}
-                  className="p-4 flex items-center justify-between gap-4 hover:bg-[#F8FAFD] dark:hover:bg-[#132852]/50 transition-colors"
+                  className="p-4 flex items-center justify-between gap-4 hover:bg-[#F8FAFD] dark:hover:bg-[#27272B]/50 transition-colors"
                 >
                   <div className="min-w-0 space-y-1">
-                    <p dir="auto" className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+                    <p dir="auto" className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
                       {ev.title}
                     </p>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-zinc-300">
                       <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                        <CalendarIcon className="h-3.5 w-3.5 text-[#102A5C] dark:text-blue-300" aria-hidden="true" />
+                        <CalendarIcon className="h-3.5 w-3.5 text-[#102A5C] dark:text-zinc-300" aria-hidden="true" />
                         {formatDateTime(ev.startTime)}
                       </span>
                       {ev.location ? (
                         <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+                          <MapPin className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" aria-hidden="true" />
                           <span dir="auto">{ev.location}</span>
                         </span>
                       ) : null}
                     </div>
                     {linked ? (
                       <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-mono text-[#102A5C] dark:text-blue-300 truncate max-w-md">
+                        <span className="font-mono text-[#102A5C] dark:text-zinc-300 truncate max-w-md">
                           {describeScheduledAction(linked)}
                         </span>
                         <span
@@ -612,7 +621,7 @@ export function CalendarView({
                               : t.calendar.actionStatusPending}
                         </span>
                         {linked.actionResult ? (
-                          <span className="text-slate-500 dark:text-slate-400 font-mono truncate max-w-xs">
+                          <span className="text-slate-500 dark:text-zinc-400 font-mono truncate max-w-xs">
                             ({linked.actionResult})
                           </span>
                         ) : null}
@@ -640,18 +649,18 @@ export function CalendarView({
           aria-modal="true"
           className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-black/65 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-sm rounded-xl border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#0D1B36] p-5 space-y-4">
-            <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-slate-100">
+          <div className="w-full max-w-sm rounded-xl border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#1E1E22] p-5 space-y-4">
+            <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-zinc-100">
               {t.calendar.googleDeleteConfirmTitle}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
               {t.calendar.googleDeleteConfirmBody}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPendingDeleteId(null)}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-blue-400/25 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132852]"
+                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B]"
               >
                 {t.calendar.googleDeleteCancel}
               </button>

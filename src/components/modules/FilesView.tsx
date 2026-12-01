@@ -364,15 +364,15 @@ export function FilesView({
         : computerMountError;
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#071126] px-4 lg:px-8 py-8">
+    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#18181B] px-4 lg:px-8 py-8">
       <div className="max-w-4xl mx-auto space-y-8">
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-2">
-            <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-blue-300/80">{t.files.kicker}</p>
-            <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-slate-100">
+            <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-zinc-400">{t.files.kicker}</p>
+            <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-zinc-100">
               {t.files.title}
             </h2>
-            <p className="text-sm lg:text-base text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+            <p className="text-sm lg:text-base text-slate-600 dark:text-zinc-300 max-w-2xl leading-relaxed">
               {t.files.subtitle}
             </p>
           </div>
@@ -380,7 +380,7 @@ export function FilesView({
             <button
               type="button"
               onClick={() => void handleImportFile()}
-              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-[#102A5C] dark:text-blue-200 bg-white dark:bg-[#0D1B36] border border-blue-900/15 dark:border-blue-400/20 hover:bg-[#EEF3FA] dark:hover:bg-[#132852] rounded-lg transition-colors whitespace-nowrap"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-[#102A5C] dark:text-zinc-200 bg-white dark:bg-[#1E1E22] border border-blue-900/15 dark:border-zinc-800 hover:bg-[#EEF3FA] dark:hover:bg-[#27272B] rounded-lg transition-colors whitespace-nowrap"
             >
               <FileUp className="h-4 w-4" aria-hidden="true" />
               <span>{t.files.importFile}</span>
@@ -388,7 +388,7 @@ export function FilesView({
             <button
               type="button"
               onClick={() => onDraftInAssistant(t.files.askAssistantPrompt)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 rounded-lg transition-colors whitespace-nowrap"
             >
               <span>{t.files.askAssistant}</span>
               <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -396,7 +396,7 @@ export function FilesView({
           </div>
         </section>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#132852] border border-blue-900/10 dark:border-blue-400/20">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#27272B] border border-blue-900/10 dark:border-zinc-800">
           {(
             [
               ['explorer', t.extras.tabFilesExplorer],
@@ -411,8 +411,8 @@ export function FilesView({
               onClick={() => setFilesTab(id)}
               className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 filesTab === id
-                  ? 'bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3B] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-300 hover:text-[#0B1B3B] dark:hover:text-white'
               }`}
             >
               {label}
@@ -423,13 +423,13 @@ export function FilesView({
         {filesTab === 'explorer' ? (
           <>
         {/* Connected Computer Folders & Local Disk Explorer */}
-        <section className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-5">
+        <section className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1">
-              <h3 className="font-display text-lg font-semibold text-[#0B1B3B] dark:text-slate-100">
+              <h3 className="font-display text-lg font-semibold text-[#0B1B3B] dark:text-zinc-100">
                 {t.files.computerSectionTitle}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
                 {t.files.computerSectionDesc}
               </p>
             </div>
@@ -437,7 +437,7 @@ export function FilesView({
               <button
                 type="button"
                 onClick={() => void onConnectFolder()}
-                className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <FolderPlus className="h-4 w-4" aria-hidden="true" />
                 <span>{t.files.connectComputerFolder}</span>
@@ -478,12 +478,12 @@ export function FilesView({
           ) : null}
 
           {computerMounts.length === 0 ? (
-            <div className="p-6 rounded-lg border border-blue-900/10 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#09142B] text-center text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+            <div className="p-6 rounded-lg border border-blue-900/10 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] text-center text-xs sm:text-sm text-slate-600 dark:text-zinc-300">
               {t.files.noComputerFolders}
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="divide-y divide-blue-950/10 dark:divide-blue-400/15 border border-blue-900/15 dark:border-blue-400/20 rounded-lg">
+              <div className="divide-y divide-blue-950/10 dark:divide-zinc-800 border border-blue-900/15 dark:border-zinc-800 rounded-lg">
                 {computerMounts.map((mount) => {
                   const granted = mount.permission === 'granted';
                   return (
@@ -493,14 +493,14 @@ export function FilesView({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <Folder
-                          className="h-5 w-5 text-[#102A5C] dark:text-blue-300 shrink-0"
+                          className="h-5 w-5 text-[#102A5C] dark:text-zinc-300 shrink-0"
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100 truncate">
+                          <p className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100 truncate">
                             {mount.name}
                           </p>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
                             <span
                               className={
                                 granted
@@ -533,7 +533,7 @@ export function FilesView({
                                 setCurrentFolderPath(mount.name);
                                 setPcSearchQuery('');
                               }}
-                              className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-md border border-blue-900/15 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#132852] hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] text-[#102A5C] dark:text-blue-200"
+                              className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-md border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#27272B] hover:bg-[#EAF0FA] dark:hover:bg-[#323238] text-[#102A5C] dark:text-zinc-200"
                             >
                               {t.files.openFolderAction}
                             </button>
@@ -544,7 +544,7 @@ export function FilesView({
                                   `${t.files.askAgentFolderPromptPrefix} "${mount.name}"`
                                 )
                               }
-                              className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-md bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white"
+                              className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-md bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white"
                             >
                               {t.files.askAgentFolder}
                             </button>
@@ -563,7 +563,7 @@ export function FilesView({
                           type="button"
                           onClick={() => void onDisconnectFolder(mount.id)}
                           aria-label={t.files.disconnectFolder}
-                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132852]"
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-[#27272B]"
                         >
                           <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{t.files.disconnectFolder}</span>
@@ -575,19 +575,19 @@ export function FilesView({
               </div>
 
               {grantedMounts.length > 0 ? (
-                <div className="space-y-3 pt-2 border-t border-blue-950/10 dark:border-blue-400/15">
+                <div className="space-y-3 pt-2 border-t border-blue-950/10 dark:border-zinc-800">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
                         onClick={handleNavigateUp}
                         disabled={!currentFolderPath}
-                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-200 hover:bg-[#EEF3FA] dark:hover:bg-[#132852] disabled:opacity-40"
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EEF3FA] dark:hover:bg-[#27272B] disabled:opacity-40"
                       >
                         <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
                         <span>{t.files.upOneLevel}</span>
                       </button>
-                      <span className="font-mono text-xs text-slate-700 dark:text-slate-200 truncate">
+                      <span className="font-mono text-xs text-slate-700 dark:text-zinc-200 truncate">
                         {currentFolderPath || t.files.rootLevel}
                       </span>
                     </div>
@@ -595,7 +595,7 @@ export function FilesView({
                     <div className="flex items-center gap-2">
                       <div className="relative">
                         <Search
-                          className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none"
+                          className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none"
                           aria-hidden="true"
                         />
                         <input
@@ -604,7 +604,7 @@ export function FilesView({
                           value={pcSearchQuery}
                           onChange={(e) => setPcSearchQuery(e.target.value)}
                           placeholder={t.files.searchPcPlaceholder}
-                          className="min-h-[34px] w-48 sm:w-56 ps-8 pe-2.5 py-1 text-xs rounded-md border border-blue-900/15 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                          className="min-h-[34px] w-48 sm:w-56 ps-8 pe-2.5 py-1 text-xs rounded-md border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                         />
                       </div>
                       <button
@@ -613,7 +613,7 @@ export function FilesView({
                           void loadPcDirectory(currentFolderPath, pcSearchQuery)
                         }
                         aria-label={t.files.refreshFolder}
-                        className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-md border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-200 hover:bg-[#EEF3FA] dark:hover:bg-[#132852]"
+                        className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-md border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EEF3FA] dark:hover:bg-[#27272B]"
                       >
                         <RefreshCw
                           className={`h-3.5 w-3.5 ${pcBusy ? 'animate-spin' : ''}`}
@@ -635,12 +635,12 @@ export function FilesView({
                         value={newSubfolderName}
                         onChange={(e) => setNewSubfolderName(e.target.value)}
                         placeholder={t.files.newSubfolderPlaceholder}
-                        className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                        className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={!newSubfolderName.trim()}
-                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#132852] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] disabled:opacity-40 whitespace-nowrap"
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238] disabled:opacity-40 whitespace-nowrap"
                       >
                         {t.files.createSubfolderButton}
                       </button>
@@ -656,12 +656,12 @@ export function FilesView({
                         value={newPcFileName}
                         onChange={(e) => setNewPcFileName(e.target.value)}
                         placeholder={t.files.newPcFilePlaceholder}
-                        className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                        className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={!newPcFileName.trim()}
-                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 text-white hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:opacity-40 whitespace-nowrap"
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 text-white hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:opacity-40 whitespace-nowrap"
                       >
                         {t.files.createPcFileButton}
                       </button>
@@ -675,34 +675,34 @@ export function FilesView({
                       value={newPcFileContent}
                       onChange={(e) => setNewPcFileContent(e.target.value)}
                       placeholder={t.files.newPcFileContentPlaceholder}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                     />
                   ) : null}
 
                   {/* Directory Table */}
                   {pcEntries.length === 0 ? (
-                    <p className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                    <p className="py-5 text-center text-xs text-slate-500 dark:text-zinc-400">
                       {t.files.emptyFolderNotice}
                     </p>
                   ) : (
-                    <div className="border border-blue-900/15 dark:border-blue-400/20 rounded-lg divide-y divide-blue-950/10 dark:divide-blue-400/15 max-h-80 overflow-y-auto">
+                    <div className="border border-blue-900/15 dark:border-zinc-800 rounded-lg divide-y divide-blue-950/10 dark:divide-zinc-800 max-h-80 overflow-y-auto">
                       {pcEntries.map((entry) => {
                         const isDir = entry.kind === 'directory';
                         const isRenaming = renamingPath === entry.path;
                         return (
                           <div
                             key={entry.path}
-                            className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F8FAFD] dark:hover:bg-[#132852]/60 text-xs"
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F8FAFD] dark:hover:bg-[#27272B]/60 text-xs"
                           >
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
                               {isDir ? (
                                 <Folder
-                                  className="h-4 w-4 text-[#102A5C] dark:text-blue-300 shrink-0"
+                                  className="h-4 w-4 text-[#102A5C] dark:text-zinc-300 shrink-0"
                                   aria-hidden="true"
                                 />
                               ) : (
                                 <FileText
-                                  className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0"
+                                  className="h-4 w-4 text-slate-500 dark:text-zinc-400 shrink-0"
                                   aria-hidden="true"
                                 />
                               )}
@@ -715,19 +715,19 @@ export function FilesView({
                                     value={renameValue}
                                     onChange={(e) => setRenameValue(e.target.value)}
                                     placeholder={t.files.renamePlaceholder}
-                                    className="flex-1 min-h-[30px] px-2 py-1 text-xs rounded border border-[#102A5C] dark:border-blue-400 bg-white dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:outline-none"
+                                    className="flex-1 min-h-[30px] px-2 py-1 text-xs rounded border border-[#102A5C] dark:border-zinc-500 bg-white dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:outline-none"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => void handleConfirmRename(entry)}
-                                    className="px-2.5 py-1 rounded bg-[#102A5C] dark:bg-blue-600 text-white font-medium"
+                                    className="px-2.5 py-1 rounded bg-[#102A5C] dark:bg-zinc-600 text-white font-medium"
                                   >
                                     {t.files.saveRename}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setRenamingPath(null)}
-                                    className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                                    className="px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300"
                                   >
                                     <X className="h-3.5 w-3.5" />
                                   </button>
@@ -744,12 +744,12 @@ export function FilesView({
                                 >
                                   <p
                                     dir="auto"
-                                    className="font-medium text-[#0B1B3B] dark:text-slate-100 truncate"
+                                    className="font-medium text-[#0B1B3B] dark:text-zinc-100 truncate"
                                   >
                                     {entry.name}
                                   </p>
                                   {!isDir ? (
-                                    <p className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                                    <p className="text-[11px] text-slate-400 dark:text-zinc-500 font-mono tabular-nums">
                                       {formatFileSize(entry.size)}
                                       {entry.lastModified
                                         ? ` · ${formatDateTime(entry.lastModified)}`
@@ -769,7 +769,7 @@ export function FilesView({
                                       ? setCurrentFolderPath(entry.path)
                                       : void handleOpenFileEditor(entry)
                                   }
-                                  className="px-2.5 py-1 rounded border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] font-medium"
+                                  className="px-2.5 py-1 rounded border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238] font-medium"
                                 >
                                   {isDir
                                     ? t.files.openFolderAction
@@ -782,7 +782,7 @@ export function FilesView({
                                     setRenameValue(entry.name);
                                   }}
                                   aria-label={t.files.renameAction}
-                                  className="p-1.5 rounded border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132852]"
+                                  className="p-1.5 rounded border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-[#27272B]"
                                 >
                                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
@@ -790,7 +790,7 @@ export function FilesView({
                                   type="button"
                                   onClick={() => setPendingDeleteEntry(entry)}
                                   aria-label={t.files.deletePcEntryAction}
-                                  className="p-1.5 rounded border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#0D1B36] text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50"
+                                  className="p-1.5 rounded border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#1E1E22] text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
@@ -809,21 +809,21 @@ export function FilesView({
 
         {/* Inline File Editor Modal */}
         {editorFile ? (
-          <div className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-slate-950/70 flex items-center justify-center p-4">
-            <div className="w-full max-w-2xl rounded-xl border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] p-5 space-y-4">
+          <div className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-zinc-950/75 flex items-center justify-center p-4">
+            <div className="w-full max-w-2xl rounded-xl border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#1E3A8A] dark:text-blue-300">
+                  <p className="text-xs font-medium text-[#1E3A8A] dark:text-zinc-300">
                     {t.files.filePreviewTitle}
                   </p>
-                  <h4 className="font-mono text-sm font-semibold text-[#0B1B3B] dark:text-slate-100 truncate">
+                  <h4 className="font-mono text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100 truncate">
                     {editorFile.path}
                   </h4>
                 </div>
                 <button
                   type="button"
                   onClick={() => setEditorFile(null)}
-                  className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#132852]"
+                  className="p-1.5 rounded-md text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-[#27272B]"
                   aria-label={t.files.closePreview}
                 >
                   <X className="h-4 w-4" />
@@ -838,20 +838,20 @@ export function FilesView({
                     prev ? { ...prev, content: e.target.value } : null
                   )
                 }
-                className="w-full p-3 text-xs sm:text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="w-full p-3 text-xs sm:text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditorFile(null)}
-                  className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132852]"
+                  className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B]"
                 >
                   {t.files.closePreview}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSaveEditorFile()}
-                  className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 text-white hover:bg-[#0B1D42] dark:hover:bg-blue-500"
+                  className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 text-white hover:bg-[#0B1D42] dark:hover:bg-zinc-500"
                 >
                   {t.files.saveFileChanges}
                 </button>
@@ -862,12 +862,12 @@ export function FilesView({
 
         {/* Delete Confirmation Modal for Manual File Browser */}
         {pendingDeleteEntry ? (
-          <div className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-slate-950/70 flex items-center justify-center p-4">
-            <div className="w-full max-w-md rounded-xl border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#0D1B36] p-5 space-y-4">
-              <h4 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-slate-100">
+          <div className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-zinc-950/75 flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-xl border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#1E1E22] p-5 space-y-4">
+              <h4 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-zinc-100">
                 {t.chat.deleteConfirmTitle}
               </h4>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
                 {t.chat.deleteConfirmBody}
               </p>
               <p className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/45 border border-red-200 dark:border-red-500/35 font-mono text-xs text-red-900 dark:text-red-200 break-all">
@@ -877,7 +877,7 @@ export function FilesView({
                 <button
                   type="button"
                   onClick={() => setPendingDeleteEntry(null)}
-                  className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132852]"
+                  className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B]"
                 >
                   {t.chat.deleteConfirmCancel}
                 </button>
@@ -901,7 +901,7 @@ export function FilesView({
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3"
+          className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3"
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
@@ -910,7 +910,7 @@ export function FilesView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t.files.docTitlePlaceholder}
-              className="sm:col-span-2 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+              className="sm:col-span-2 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
             />
             <input
               type="text"
@@ -918,7 +918,7 @@ export function FilesView({
               value={folder}
               onChange={(e) => setFolder(e.target.value)}
               placeholder={t.files.folderPlaceholder}
-              className="min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+              className="min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
             />
           </div>
           <textarea
@@ -927,13 +927,13 @@ export function FilesView({
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder={t.files.contentPlaceholder}
-            className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+            className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
           />
           <div className="flex justify-end">
             <button
               type="submit"
               disabled={!title.trim()}
-              className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg transition-colors"
+              className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg transition-colors"
             >
               {t.files.saveButton}
             </button>
@@ -942,7 +942,7 @@ export function FilesView({
 
         <div className="relative max-w-sm">
           <Search
-            className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+            className="h-4 w-4 text-slate-400 dark:text-zinc-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -951,28 +951,28 @@ export function FilesView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.files.searchPlaceholder}
-            className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+            className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
           />
         </div>
 
         {filteredDocs.length === 0 ? (
-          <div className="p-8 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-center space-y-1.5">
-            <p className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">{t.files.emptyTitle}</p>
-            <p className="text-xs text-slate-600 dark:text-slate-300">{t.files.emptySubtitle}</p>
+          <div className="p-8 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-center space-y-1.5">
+            <p className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">{t.files.emptyTitle}</p>
+            <p className="text-xs text-slate-600 dark:text-zinc-300">{t.files.emptySubtitle}</p>
           </div>
         ) : (
           <div className="space-y-3">
             {filteredDocs.map((docItem) => (
               <article
                 key={docItem.id}
-                className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3"
+                className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 dir="auto" className="font-display text-base font-semibold text-[#0B1B3B] dark:text-slate-100">
+                    <h3 dir="auto" className="font-display text-base font-semibold text-[#0B1B3B] dark:text-zinc-100">
                       {docItem.title}
                     </h3>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
                       <span>{docItem.folder}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
@@ -981,7 +981,7 @@ export function FilesView({
                       {docItem.cachedOffline ? (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-[#102A5C] dark:text-blue-300 font-medium">
+                          <span className="text-[#102A5C] dark:text-zinc-300 font-medium">
                             {t.files.cachedOfflineLabel}
                           </span>
                         </>
@@ -992,7 +992,7 @@ export function FilesView({
                     <button
                       type="button"
                       onClick={() => void handleExportFile(docItem)}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132852] transition-colors"
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B] transition-colors"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t.files.exportFile}</span>
@@ -1002,8 +1002,8 @@ export function FilesView({
                       onClick={() => void onToggleOffline(docItem.id)}
                       className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                         docItem.cachedOffline
-                          ? 'border-[#102A5C]/30 dark:border-blue-400/40 bg-[#EAF0FA] dark:bg-[#132852] text-[#102A5C] dark:text-blue-200'
-                          : 'border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132852]'
+                          ? 'border-[#102A5C]/30 dark:border-zinc-600 bg-[#EAF0FA] dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200'
+                          : 'border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-[#27272B]'
                       }`}
                     >
                       <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1022,7 +1022,7 @@ export function FilesView({
                 {docItem.content ? (
                   <p
                     dir="auto"
-                    className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words border-t border-blue-950/10 dark:border-blue-400/15 pt-3"
+                    className="text-sm text-slate-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words border-t border-blue-950/10 dark:border-zinc-800 pt-3"
                   >
                     {docItem.content}
                   </p>
@@ -1036,7 +1036,7 @@ export function FilesView({
 
         {filesTab === 'media' ? (
           <section className="space-y-5">
-            <div className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1053,7 +1053,7 @@ export function FilesView({
                       setMediaBusy(false);
                     }
                   }}
-                  className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#132852] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] disabled:opacity-40"
+                  className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238] disabled:opacity-40"
                 >
                   <Image className="h-4 w-4" aria-hidden="true" />
                   <span>{t.extras.scanMediaButton}</span>
@@ -1074,7 +1074,7 @@ export function FilesView({
                       setMediaBusy(false);
                     }
                   }}
-                  className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white disabled:opacity-40"
+                  className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white disabled:opacity-40"
                 >
                   <Folder className="h-4 w-4" aria-hidden="true" />
                   <span>{t.extras.organizeMediaButton}</span>
@@ -1109,14 +1109,14 @@ export function FilesView({
                   return (
                     <div
                       key={key}
-                      className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-2"
+                      className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-2"
                     >
-                      <p className="text-xs font-semibold text-[#102A5C] dark:text-blue-300">{label}</p>
-                      <p className="text-xl font-mono tabular-nums font-semibold text-[#0B1B3B] dark:text-slate-100">
+                      <p className="text-xs font-semibold text-[#102A5C] dark:text-zinc-300">{label}</p>
+                      <p className="text-xl font-mono tabular-nums font-semibold text-[#0B1B3B] dark:text-zinc-100">
                         {formatNumber(list.length)}
                       </p>
                       {list.length > 0 ? (
-                        <ul className="text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-0.5 max-h-32 overflow-y-auto">
+                        <ul className="text-[11px] font-mono text-slate-600 dark:text-zinc-300 space-y-0.5 max-h-32 overflow-y-auto">
                           {list.slice(0, 12).map((f) => (
                             <li key={f} className="truncate">
                               {f}
@@ -1134,7 +1134,7 @@ export function FilesView({
 
         {filesTab === 'backups' ? (
           <section className="space-y-5">
-            <div className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] flex flex-wrap items-center gap-3">
+            <div className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={async () => {
@@ -1154,7 +1154,7 @@ export function FilesView({
                     setBackupError(err instanceof Error ? err.message : t.files.fileActionError);
                   }
                 }}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>{t.extras.backupJsonButton}</span>
@@ -1179,7 +1179,7 @@ export function FilesView({
                     setBackupError(err instanceof Error ? err.message : t.files.fileActionError);
                   }
                 }}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#132852] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
               >
                 <FileArchive className="h-4 w-4" aria-hidden="true" />
                 <span>{t.extras.backupZipButton}</span>
@@ -1213,7 +1213,7 @@ export function FilesView({
               <button
                 type="button"
                 onClick={() => restoreInputRef.current?.click()}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#132852] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
               >
                 <FileUp className="h-4 w-4" aria-hidden="true" />
                 <span>{t.extras.restoreBackupButton}</span>
@@ -1226,7 +1226,7 @@ export function FilesView({
               </div>
             ) : null}
             {backupStatus ? (
-              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA] dark:bg-[#132852] text-xs font-mono text-[#0B1B3B] dark:text-blue-100">
+              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA] dark:bg-[#27272B] text-xs font-mono text-[#0B1B3B] dark:text-zinc-100">
                 {backupStatus}
               </div>
             ) : null}
@@ -1235,7 +1235,7 @@ export function FilesView({
 
         {filesTab === 'clipboard' ? (
           <section className="space-y-5">
-            <div className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3">
+            <div className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1251,7 +1251,7 @@ export function FilesView({
                       setClipNotice('Clipboard read requires active browser permission; paste text manually below.');
                     }
                   }}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#132852] hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] text-[#102A5C] dark:text-blue-200"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#27272B] hover:bg-[#EAF0FA] dark:hover:bg-[#323238] text-[#102A5C] dark:text-zinc-200"
                 >
                   <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.extras.captureClipboardButton}</span>
@@ -1273,7 +1273,7 @@ export function FilesView({
                   value={clipLabel}
                   onChange={(e) => setClipLabel(e.target.value)}
                   placeholder="Label (optional)"
-                  className="sm:w-1/4 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="sm:w-1/4 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <input
                   type="text"
@@ -1281,22 +1281,22 @@ export function FilesView({
                   value={clipText}
                   onChange={(e) => setClipText(e.target.value)}
                   placeholder={t.extras.clipboardPlaceholder}
-                  className="flex-1 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="flex-1 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!clipText.trim()}
-                  className="min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg whitespace-nowrap"
+                  className="min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg whitespace-nowrap"
                 >
                   {t.extras.saveClipboardButton}
                 </button>
               </form>
-              {clipNotice ? <p className="text-xs text-[#102A5C] dark:text-blue-300">{clipNotice}</p> : null}
+              {clipNotice ? <p className="text-xs text-[#102A5C] dark:text-zinc-300">{clipNotice}</p> : null}
             </div>
 
             <div className="relative max-w-sm">
               <Search
-                className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+                className="h-4 w-4 text-slate-400 dark:text-zinc-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -1305,11 +1305,11 @@ export function FilesView({
                 value={clipSearch}
                 onChange={(e) => setClipSearch(e.target.value)}
                 placeholder={t.tasks.searchPlaceholder}
-                className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
             </div>
 
-            <div className="border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl divide-y divide-blue-950/10 dark:divide-blue-400/15">
+            <div className="border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl divide-y divide-blue-950/10 dark:divide-zinc-800">
               {clipboardHistory
                 .filter((c) => {
                   const q = clipSearch.trim().toLowerCase();
@@ -1327,12 +1327,12 @@ export function FilesView({
                   >
                     <div className="min-w-0 space-y-0.5">
                       {clip.label ? (
-                        <p className="text-xs font-semibold text-[#1E3A8A] dark:text-blue-300">{clip.label}</p>
+                        <p className="text-xs font-semibold text-[#1E3A8A] dark:text-zinc-300">{clip.label}</p>
                       ) : null}
-                      <p dir="auto" className="text-xs sm:text-sm text-[#0B1B3B] dark:text-slate-100 break-words">
+                      <p dir="auto" className="text-xs sm:text-sm text-[#0B1B3B] dark:text-zinc-100 break-words">
                         {clip.text}
                       </p>
-                      <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                      <p className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
                         {formatDateTime(clip.createdAt)}
                       </p>
                     </div>
@@ -1342,8 +1342,8 @@ export function FilesView({
                         onClick={() => onTogglePinClipboard(clip.id)}
                         className={`p-2 rounded border ${
                           clip.pinned
-                            ? 'bg-[#EAF0FA] dark:bg-[#132852] border-[#102A5C] dark:border-blue-400 text-[#102A5C] dark:text-blue-200'
-                            : 'border-blue-900/15 dark:border-blue-400/20 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#132852]'
+                            ? 'bg-[#EAF0FA] dark:bg-[#27272B] border-[#102A5C] dark:border-zinc-500 text-[#102A5C] dark:text-zinc-200'
+                            : 'border-blue-900/15 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-[#27272B]'
                         }`}
                         aria-label="Pin"
                       >
@@ -1355,7 +1355,7 @@ export function FilesView({
                           void navigator.clipboard?.writeText(clip.text);
                           setClipNotice('Copied to clipboard.');
                         }}
-                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-blue-900/15 dark:border-blue-400/20 text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-blue-900/15 dark:border-zinc-800 text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t.extras.copyAction}</span>

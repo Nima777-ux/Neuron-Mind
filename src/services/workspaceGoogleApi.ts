@@ -493,116 +493,13 @@ export async function deleteGoogleCalendarEvent(input: {
   );
 }
 
-interface GisOAuth2TokenResponse {
-  access_token?: string;
-  error?: string;
-}
-
-interface GisGlobal {
-  accounts?: {
-    oauth2?: {
-      initTokenClient: (config: {
-        client_id: string;
-        scope: string;
-        hint?: string;
-        prompt?: string;
-        callback: (res: GisOAuth2TokenResponse) => void;
-        error_callback?: (err: { type?: string }) => void;
-      }) => {
-        requestAccessToken: (overrideConfig?: { prompt?: string; hint?: string }) => void;
-      };
-    };
-  };
-}
-
-let gsiScriptPromise: Promise<boolean> | null = null;
-
-function ensureGsiScriptLoaded(): Promise<boolean> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.resolve(false);
-  }
-  const win = window as unknown as { google?: GisGlobal };
-  if (win.google?.accounts?.oauth2) {
-    return Promise.resolve(true);
-  }
-  if (gsiScriptPromise) return gsiScriptPromise;
-
-  gsiScriptPromise = new Promise((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://accounts.google.com/gsi/client"]'
-    );
-    if (existing) {
-      window.setTimeout(() => {
-        resolve(Boolean((window as unknown as { google?: GisGlobal }).google?.accounts?.oauth2));
-      }, 1200);
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    const timeout = window.setTimeout(() => resolve(false), 4000);
-    script.onload = () => {
-      window.clearTimeout(timeout);
-      resolve(Boolean((window as unknown as { google?: GisGlobal }).google?.accounts?.oauth2));
-    };
-    script.onerror = () => {
-      window.clearTimeout(timeout);
-      resolve(false);
-    };
-    document.head.appendChild(script);
-  });
-
-  return gsiScriptPromise;
-}
-
-export async function trySilentGoogleTokenRefresh(input: {
+export async function trySilentGoogleTokenRefresh(_input: {
   clientId: string;
   scopes: readonly string[];
   loginHint?: string | null;
 }): Promise<string | null> {
-  if (!input.clientId || typeof window === 'undefined') return null;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
-
-  const ready = await ensureGsiScriptLoaded();
-  if (!ready) return null;
-
-  const oauth2 = (window as unknown as { google?: GisGlobal }).google?.accounts?.oauth2;
-  if (!oauth2) return null;
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (token: string | null) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      resolve(token);
-    };
-
-    const timer = window.setTimeout(() => finish(null), 5000);
-
-    try {
-      const client = oauth2.initTokenClient({
-        client_id: input.clientId,
-        scope: input.scopes.join(' '),
-        hint: input.loginHint || undefined,
-        prompt: '',
-        callback: (res) => {
-          if (res?.access_token && !res.error) {
-            finish(res.access_token);
-          } else {
-            finish(null);
-          }
-        },
-        error_callback: () => finish(null),
-      });
-      client.requestAccessToken({
-        prompt: '',
-        ...(input.loginHint ? { hint: input.loginHint } : {}),
-      });
-    } catch {
-      finish(null);
-    }
-  });
+  // Google Identity Services OAuth2 token requests always open a browser popup (display=popup)
+  // and must never run outside an explicit user click gesture. Interactive sign-in via Firebase Auth
+  // (connectGoogleWorkspace / signInWithGoogle) handles user-triggered authorization cleanly.
+  return null;
 }

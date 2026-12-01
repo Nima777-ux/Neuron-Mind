@@ -1,8 +1,12 @@
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -17,14 +21,10 @@ import {
   type ReactNode,
 } from 'react';
 import { useLanguage } from '../../i18n/languageContext';
-import {
-  trySilentGoogleTokenRefresh,
-  verifyGoogleWorkspaceScopes,
-} from '../../services/workspaceGoogleApi';
+import { verifyGoogleWorkspaceScopes } from '../../services/workspaceGoogleApi';
 import { detectRuntimePlatform, secureStorage } from '../platform';
 import { OperationType, handleFirestoreError } from './errorHandling';
 import {
-  GOOGLE_OAUTH_CLIENT_ID,
   auth,
   db,
   testFirestoreConnection,
@@ -104,6 +104,10 @@ export interface AuthContextValue {
   disconnectGoogleWorkspace: () => void;
   refreshWorkspaceTokenSilently: () => Promise<string | null>;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  reloadAuthUser: () => Promise<void>;
   connectGoogleWorkspace: () => Promise<string | null>;
   signOut: () => Promise<void>;
 }
@@ -116,6 +120,7 @@ function mapUser(firebaseUser: User): AuthUser {
     email: firebaseUser.email,
     displayName: firebaseUser.displayName,
     photoURL: firebaseUser.photoURL,
+    emailVerified: firebaseUser.emailVerified,
   };
 }
 
@@ -130,13 +135,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     useState<RememberedWorkspaceAccount | null>(() =>
       loadRememberedWorkspaceAccount()
     );
-  const [isRefreshingWorkspaceToken, setIsRefreshingWorkspaceToken] =
-    useState(false);
+  const isRefreshingWorkspaceToken = false;
   const [missingWorkspaceScopes, setMissingWorkspaceScopes] = useState<
     string[]
   >([]);
   const [authError, setAuthError] = useState<string | null>(null);
-  const silentRefreshAttemptedRef = useRef<string | null>(null);
 
   const updateInMemoryToken = useCallback((token: string | null) => {
     inMemoryGoogleAccessToken = token;
@@ -154,70 +157,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshWorkspaceTokenSilently = useCallback(
-    async (hintEmail?: string | null): Promise<string | null> => {
-      if (inMemoryGoogleAccessToken) return inMemoryGoogleAccessToken;
-      if (!GOOGLE_OAUTH_CLIENT_ID) return null;
-      setIsRefreshingWorkspaceToken(true);
-      try {
-        const token = await trySilentGoogleTokenRefresh({
-          clientId: GOOGLE_OAUTH_CLIENT_ID,
-          scopes: WORKSPACE_SCOPES,
-          loginHint:
-            hintEmail ||
-            rememberedWorkspace?.email ||
-            auth.currentUser?.email ||
-            undefined,
-        });
-        if (!token) return null;
-        const check = await verifyGoogleWorkspaceScopes(token, WORKSPACE_SCOPES);
-        if (check.checked && check.missingScopes.length === WORKSPACE_SCOPES.length) {
-          return null;
-        }
-        setMissingWorkspaceScopes(check.checked ? check.missingScopes : []);
-        updateInMemoryToken(token);
-        return token;
-      } finally {
-        setIsRefreshingWorkspaceToken(false);
-      }
+    async (): Promise<string | null> => {
+      return inMemoryGoogleAccessToken;
     },
-    [rememberedWorkspace?.email, updateInMemoryToken]
+    []
   );
 
-  useEffect(() => {
-    void testFirestoreConnection();
-
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
-        setUser(null);
-        setStatus('unauthenticated');
-        updateInMemoryToken(null);
-        void secureStorage.clearAuthSessionMetadata();
-        return;
-      }
-
-      setUser(mapUser(firebaseUser));
-      setStatus('authenticated');
-      void secureStorage.saveAuthSessionMetadata({
-        uid: firebaseUser.uid,
-        lastSignedInAt: new Date().toISOString(),
-        platform: detectRuntimePlatform(),
-      });
-
-      const savedMeta = loadRememberedWorkspaceAccount();
-      if (
-        savedMeta?.connected &&
-        !inMemoryGoogleAccessToken &&
-        silentRefreshAttemptedRef.current !== firebaseUser.uid
-      ) {
-        silentRefreshAttemptedRef.current = firebaseUser.uid;
-        void refreshWorkspaceTokenSilently(
-          savedMeta.email || firebaseUser.email
-        );
-      }
-
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return;
-      }
+  const syncUserProfileToFirestore = useCallback(
+    async (firebaseUser: User) => {
+      if (!firebaseUser.emailVerified) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
       const userPath = `users/${firebaseUser.uid}`;
       const privatePath = `users/${firebaseUser.uid}/private/profile`;
@@ -263,14 +212,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           handleFirestoreError(error, OperationType.WRITE, `${userPath} / ${privatePath}`);
         }
       }
+    },
+    [autoDetectLanguage, language]
+  );
+
+  useEffect(() => {
+    void testFirestoreConnection();
+
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        setUser(null);
+        setStatus('unauthenticated');
+        updateInMemoryToken(null);
+        void secureStorage.clearAuthSessionMetadata();
+        return;
+      }
+
+      setUser(mapUser(firebaseUser));
+      setStatus('authenticated');
+      void secureStorage.saveAuthSessionMetadata({
+        uid: firebaseUser.uid,
+        lastSignedInAt: new Date().toISOString(),
+        platform: detectRuntimePlatform(),
+      });
+
+      const isGoogleProvider = firebaseUser.providerData.some(
+        (p) => p.providerId === 'google.com'
+      );
+      const savedMeta = loadRememberedWorkspaceAccount();
+      if (isGoogleProvider && !savedMeta?.connected && firebaseUser.email) {
+        persistWorkspaceRemembered(firebaseUser.email);
+      }
+
+      await syncUserProfileToFirestore(firebaseUser);
     });
 
     return () => unsubscribe();
   }, [
-    language,
-    autoDetectLanguage,
     updateInMemoryToken,
-    refreshWorkspaceTokenSilently,
+    persistWorkspaceRemembered,
+    syncUserProfileToFirestore,
   ]);
 
   const formatAuthErrorMessage = useCallback(
@@ -305,6 +286,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : 'Google sign-in window was closed before completing authorization.';
       }
 
+      if (code === 'auth/operation-not-allowed') {
+        return language === 'fa'
+          ? 'ورود با ایمیل و رمز عبور در تنظیمات Firebase Authentication فعال نشده است. لطفاً با «ورود با گوگل» وارد شوید یا Email/Password را در Firebase Console فعال کنید.'
+          : 'Email/Password sign-in is not yet enabled in Firebase Authentication Console. Sign in with Google below (auto-connects Gmail & Calendar), or enable Email/Password under Firebase Console → Authentication → Sign-in method.';
+      }
+
+      if (code === 'auth/email-already-in-use') {
+        return language === 'fa'
+          ? 'این ایمیل قبلاً ثبت شده است. لطفاً به تب ورود بروید یا با گوگل وارد شوید.'
+          : 'An account with this email already exists. Switch to Sign In or use Google Sign-In.';
+      }
+
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        return language === 'fa'
+          ? 'ایمیل یا رمز عبور نادرست است. اگر قبلاً با گوگل ثبت‌نام کرده‌اید، از دکمه ورود با گوگل استفاده کنید.'
+          : 'Invalid email or password. If you originally signed up with Google, click Continue with Google.';
+      }
+
+      if (code === 'auth/weak-password') {
+        return language === 'fa'
+          ? 'رمز عبور باید حداقل ۶ کاراکتر باشد.'
+          : 'Password should be at least 6 characters long.';
+      }
+
+      if (code === 'auth/invalid-email') {
+        return language === 'fa'
+          ? 'نشانی ایمیل واردشده معتبر نیست.'
+          : 'Please enter a valid email address.';
+      }
+
+      if (code === 'auth/too-many-requests') {
+        return language === 'fa'
+          ? 'تعداد تلاش‌های ناموفق بیش از حد مجاز بوده است. چند لحظه صبر کنید و دوباره تلاش کنید.'
+          : 'Too many authentication attempts. Wait a moment and try again.';
+      }
+
       return rawMsg;
     },
     [language]
@@ -333,7 +354,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     for (const scope of WORKSPACE_SCOPES) {
       provider.addScope(scope);
     }
-    provider.setCustomParameters({ include_granted_scopes: 'true' });
+    provider.setCustomParameters({
+      prompt: 'consent',
+      include_granted_scopes: 'true',
+    });
     try {
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -341,6 +365,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!token) {
         updateInMemoryToken(null);
         setMissingWorkspaceScopes([]);
+        if (result.user.email) {
+          persistWorkspaceRemembered(result.user.email);
+        }
         return;
       }
       const check = await verifyGoogleWorkspaceScopes(token, WORKSPACE_SCOPES);
@@ -357,6 +384,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw error;
     }
   }, [formatAuthErrorMessage, persistWorkspaceRemembered, updateInMemoryToken]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(null);
+      try {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      } catch (error) {
+        setAuthError(
+          formatAuthErrorMessage(error, 'Unable to sign in with email and password.')
+        );
+        throw error;
+      }
+    },
+    [formatAuthErrorMessage]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (displayName: string, email: string, password: string) => {
+      setAuthError(null);
+      try {
+        const cred = await createUserWithEmailAndPassword(
+          auth,
+          email.trim(),
+          password
+        );
+        const cleanName = displayName.trim();
+        if (cleanName) {
+          await updateProfile(cred.user, { displayName: cleanName.slice(0, 120) });
+          setUser(mapUser(cred.user));
+        }
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {
+          // Non-fatal if verification delivery is throttled
+        }
+      } catch (error) {
+        setAuthError(formatAuthErrorMessage(error, 'Unable to create your account.'));
+        throw error;
+      }
+    },
+    [formatAuthErrorMessage]
+  );
+
+  const resendVerificationEmail = useCallback(async () => {
+    setAuthError(null);
+    if (!auth.currentUser) return;
+    try {
+      await sendEmailVerification(auth.currentUser);
+    } catch (error) {
+      setAuthError(
+        formatAuthErrorMessage(error, 'Unable to send verification email.')
+      );
+      throw error;
+    }
+  }, [formatAuthErrorMessage]);
+
+  const reloadAuthUser = useCallback(async () => {
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    setUser(mapUser(auth.currentUser));
+    await syncUserProfileToFirestore(auth.currentUser);
+  }, [syncUserProfileToFirestore]);
 
   const connectGoogleWorkspace = useCallback(async (): Promise<string | null> => {
     setAuthError(null);
@@ -446,7 +535,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     updateInMemoryToken(null);
     saveRememberedWorkspaceAccount(null);
     setRememberedWorkspace(null);
-    silentRefreshAttemptedRef.current = null;
     await firebaseSignOut(auth);
     await secureStorage.clearAuthSessionMetadata();
   }, [updateInMemoryToken]);
@@ -479,6 +567,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       disconnectGoogleWorkspace,
       refreshWorkspaceTokenSilently: () => refreshWorkspaceTokenSilently(),
       signInWithGoogle,
+      signInWithEmail,
+      signUpWithEmail,
+      resendVerificationEmail,
+      reloadAuthUser,
       connectGoogleWorkspace,
       signOut,
     }),
@@ -496,6 +588,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       disconnectGoogleWorkspace,
       refreshWorkspaceTokenSilently,
       signInWithGoogle,
+      signInWithEmail,
+      signUpWithEmail,
+      resendVerificationEmail,
+      reloadAuthUser,
       connectGoogleWorkspace,
       signOut,
     ]

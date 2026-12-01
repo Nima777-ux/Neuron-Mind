@@ -325,7 +325,7 @@ export async function performWebResearch(
   language: AppLanguage,
   urls: string[] = []
 ): Promise<WebResearchResult> {
-  const ai = getAiClient(30000);
+  const ai = getAiClient(14000);
   const { geminiModel } = getServerConfig();
 
   const safeUrls = urls
@@ -865,21 +865,136 @@ function wrapPcmAsWav(pcmBytes: Buffer, sampleRate = 24000, numChannels = 1, bit
   return Buffer.concat([header, pcmBytes]);
 }
 
+const MALE_TTS_VOICES = ['Puck', 'Charon', 'Fenrir'] as const;
+const FEMALE_TTS_VOICES = ['Kore', 'Zephyr'] as const;
+
+export interface SelectedTtsVoice {
+  gender: 'male' | 'female';
+  voiceName: string;
+}
+
+export function pickConsistentSpeechVoice(): SelectedTtsVoice {
+  const gender: 'male' | 'female' = Math.random() < 0.5 ? 'male' : 'female';
+  const pool = gender === 'male' ? MALE_TTS_VOICES : FEMALE_TTS_VOICES;
+  const voiceName = pool[Math.floor(Math.random() * pool.length)];
+  return { gender, voiceName };
+}
+
+export function normalizeTextForSpeech(rawText: string): string {
+  return rawText
+    .replace(/```[\s\S]*?```/g, ' Code snippet omitted. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/[^\s)]+/gi, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*•+]\s+/gm, ', ')
+    .replace(/^\s*\d+[.)]\s+/gm, ', ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/[*_~>|]/g, ' ')
+    .replace(/\r?\n{2,}/g, '. ')
+    .replace(/\r?\n/g, ', ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,.]+/, '')
+    .trim();
+}
+
+function splitSpeechChunks(cleanText: string): string[] {
+  const capped = cleanText.slice(0, 4500).trim();
+  if (!capped) return [];
+
+  // Split by sentence terminators across English and Persian while keeping punctuation
+  const sentences = capped
+    .split(/(?<=[.!؟?؛\n])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (sentences.length === 0) return [capped];
+
+  const chunks: string[] = [];
+  let current = '';
+
+  const pushSplitLong = (segment: string, maxLen: number) => {
+    let rem = segment;
+    while (rem.length > maxLen) {
+      let cut = rem.lastIndexOf(',', maxLen);
+      if (cut < maxLen * 0.4) cut = rem.lastIndexOf('،', maxLen);
+      if (cut < maxLen * 0.4) cut = rem.lastIndexOf(' ', maxLen);
+      if (cut <= 0) cut = maxLen;
+      chunks.push(rem.slice(0, cut + 1).trim());
+      rem = rem.slice(cut + 1).trim();
+    }
+    if (rem) chunks.push(rem);
+  };
+
+  for (const sentence of sentences) {
+    // Keep the very first chunk short (~170 chars) so playback begins almost instantaneously
+    const maxTarget = chunks.length === 0 ? 170 : 480;
+    if (!current) {
+      if (sentence.length > maxTarget) {
+        pushSplitLong(sentence, maxTarget);
+      } else {
+        current = sentence;
+      }
+      continue;
+    }
+
+    if (current.length + 1 + sentence.length <= maxTarget) {
+      current = `${current} ${sentence}`;
+    } else {
+      chunks.push(current);
+      if (sentence.length > 480) {
+        pushSplitLong(sentence, 480);
+        current = '';
+      } else {
+        current = sentence;
+      }
+    }
+  }
+
+  if (current) {
+    chunks.push(current);
+  }
+  return chunks;
+}
+
+const HUMAN_SPEECH_STYLE =
+  'Speak like a warm, natural, expressive human narrator with smooth conversational pacing, natural breathing pauses, and clear articulation.';
+
 export async function synthesizeSpeechTts(
   text: string,
   _language: AppLanguage
-): Promise<{ audioBase64: string; mimeType: string }> {
+): Promise<{ audioBase64: string; mimeType: string; voiceName: string; gender: 'male' | 'female' }> {
   const ai = getAiClient(30000);
-  const cleanText = text.trim().slice(0, 2500);
+  const cleanText = normalizeTextForSpeech(text).slice(0, 2500);
   if (!cleanText) {
     throw new Error('Text for speech synthesis cannot be empty.');
   }
 
+  const voice = pickConsistentSpeechVoice();
   const response = await ai.models.generateContent({
     model: 'gemini-3.8-flash-lite-tts',
-    contents: cleanText,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: cleanText,
+            speechMetadata: {
+              style: HUMAN_SPEECH_STYLE,
+            },
+          },
+        ],
+      },
+    ],
     config: {
       responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName: voice.voiceName },
+        },
+      },
     },
   });
 
@@ -895,14 +1010,108 @@ export async function synthesizeSpeechTts(
         return {
           audioBase64: wav.toString('base64'),
           mimeType: 'audio/wav',
+          voiceName: voice.voiceName,
+          gender: voice.gender,
         };
       }
       return {
         audioBase64: part.inlineData.data,
         mimeType: rawMime,
+        voiceName: voice.voiceName,
+        gender: voice.gender,
       };
     }
   }
 
   throw new Error('Audio synthesis returned no audio data.');
 }
+
+export async function streamSpeechTtsChunks(params: {
+  text: string;
+  language: AppLanguage;
+  signal?: AbortSignal;
+  onMeta: (meta: { voiceName: string; gender: 'male' | 'female'; totalChunks: number }) => void;
+  onPcmChunk: (chunk: { base64Pcm: string; sampleRate: number; chunkIndex: number }) => void;
+}): Promise<void> {
+  const cleanText = normalizeTextForSpeech(params.text);
+  const textChunks = splitSpeechChunks(cleanText);
+  if (textChunks.length === 0) {
+    throw new Error('Text for speech synthesis cannot be empty.');
+  }
+
+  const ai = getAiClient(45000);
+  // Lock ONE randomly chosen voice (male or female) for the entire reading
+  const voice = pickConsistentSpeechVoice();
+  params.onMeta({
+    voiceName: voice.voiceName,
+    gender: voice.gender,
+    totalChunks: textChunks.length,
+  });
+
+  let emittedAnyAudio = false;
+
+  for (let i = 0; i < textChunks.length; i += 1) {
+    if (params.signal?.aborted) {
+      return;
+    }
+    const chunkText = textChunks[i];
+    const stream = await ai.models.generateContentStream({
+      model: 'gemini-3.8-flash-lite-tts',
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: chunkText,
+              speechMetadata: {
+                style: HUMAN_SPEECH_STYLE,
+              },
+            },
+          ],
+        },
+      ],
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: voice.voiceName },
+          },
+        },
+      },
+    });
+
+    for await (const item of stream) {
+      if (params.signal?.aborted) {
+        return;
+      }
+      const parts = item.candidates?.[0]?.content?.parts ?? [];
+      for (const part of parts) {
+        const b64 = part.inlineData?.data;
+        if (!b64) continue;
+        const rawMime = part.inlineData?.mimeType || 'audio/l16;rate=24000';
+        const rateMatch = rawMime.match(/rate=(\d+)/);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+
+        // If a chunk happens to carry a 44-byte RIFF WAV header, strip it so stream stays uniform raw L16 PCM
+        const buf = Buffer.from(b64, 'base64');
+        const pcmBuf =
+          buf.length > 44 && buf.subarray(0, 4).toString('ascii') === 'RIFF'
+            ? buf.subarray(44)
+            : buf;
+        if (pcmBuf.length > 0) {
+          emittedAnyAudio = true;
+          params.onPcmChunk({
+            base64Pcm: pcmBuf.toString('base64'),
+            sampleRate,
+            chunkIndex: i,
+          });
+        }
+      }
+    }
+  }
+
+  if (!emittedAnyAudio) {
+    throw new Error('Audio synthesis returned no audio data.');
+  }
+}
+

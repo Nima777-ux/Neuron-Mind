@@ -29,6 +29,12 @@ export interface DownloadedVideoFile {
   cleanup: () => void;
 }
 
+const CHROME_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+
+const MOBILE_SAFARI_USER_AGENT =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
 const YOUTUBE_HOSTS = new Set([
   'youtube.com',
   'www.youtube.com',
@@ -48,19 +54,44 @@ const VIDEO_PLATFORM_HOSTS = [
   'dailymotion.com',
   'dai.ly',
   'tiktok.com',
+  'vm.tiktok.com',
+  'vt.tiktok.com',
   'instagram.com',
   'facebook.com',
   'fb.watch',
   'x.com',
   'twitter.com',
+  'threads.net',
+  'threads.com',
+  'pinterest.com',
+  'pin.it',
+  'snapchat.com',
   'twitch.tv',
   'reddit.com',
   'v.redd.it',
+  'redd.it',
   'bilibili.com',
   'streamable.com',
   'rumble.com',
   'loom.com',
   'soundcloud.com',
+  'likee.video',
+  'kwai.com',
+  'kuaishou.com',
+  's.kw.ai',
+  'vk.com',
+  'vkvideo.ru',
+  'ok.ru',
+  'kick.com',
+  'bsky.app',
+  'bitchute.com',
+  'odysee.com',
+  'coub.com',
+  'imgur.com',
+  'giphy.com',
+  'tenor.com',
+  'ted.com',
+  'tumblr.com',
 ];
 
 const EXT_TO_MIME: Record<string, string> = {
@@ -89,13 +120,90 @@ export function isYouTubeUrl(rawUrl: string): boolean {
 
 export function isVideoPlatformUrl(rawUrl: string): boolean {
   try {
-    const host = new URL(rawUrl).hostname.toLowerCase();
-    return VIDEO_PLATFORM_HOSTS.some(
-      (domain) => host === domain || host.endsWith(`.${domain}`)
-    );
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      VIDEO_PLATFORM_HOSTS.some(
+        (domain) => host === domain || host.endsWith(`.${domain}`)
+      )
+    ) {
+      return true;
+    }
+    return /\/(?:shorts|reel|reels|clip|clips)\b/i.test(parsed.pathname);
   } catch {
     return false;
   }
+}
+
+export async function resolveFinalRedirectUrl(rawUrl: string): Promise<string> {
+  const safeInput = isPublicHttpUrl(rawUrl).toString();
+  const headers = {
+    'User-Agent': CHROME_USER_AGENT,
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+  };
+
+  for (const method of ['HEAD', 'GET'] as const) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const resp = await fetch(safeInput, {
+        method,
+        redirect: 'follow',
+        signal: controller.signal,
+        headers,
+      });
+      if (method === 'GET') {
+        // Cancel body transfer immediately once final redirected URL is known
+        try {
+          await resp.body?.cancel();
+        } catch {
+          // ignore body cancel error
+        }
+      }
+      if (resp.url && resp.url !== safeInput) {
+        return isPublicHttpUrl(resp.url).toString();
+      }
+      if (resp.ok) {
+        return safeInput;
+      }
+    } catch {
+      // try next method / curl fallback
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  try {
+    const { stdout } = await execFileAsync(
+      'curl',
+      [
+        '-sSL',
+        '-o',
+        '/dev/null',
+        '-w',
+        '%{url_effective}',
+        '--max-redirs',
+        '10',
+        '--max-time',
+        '10',
+        '-A',
+        CHROME_USER_AGENT,
+        '-H',
+        'Accept-Language: en-US,en;q=0.9',
+        safeInput,
+      ],
+      { timeout: 12000 }
+    );
+    const effective = stdout.trim();
+    if (effective && effective !== safeInput) {
+      return isPublicHttpUrl(effective).toString();
+    }
+  } catch {
+    // keep safeInput on curl fallback error
+  }
+
+  return safeInput;
 }
 
 let ytDlpInitPromise: Promise<string> | null = null;
@@ -325,11 +433,20 @@ export async function downloadFullVideo(
     const ffmpegPath = findFfmpegPath();
     const outputTemplate = path.join(tempDir, '%(title).110B [%(id)s].%(ext)s');
 
-    const args: string[] = [
+    const originReferer = (() => {
+      try {
+        return `${new URL(safeUrl).origin}/`;
+      } catch {
+        return '';
+      }
+    })();
+
+    const baseArgs: string[] = [
       '--no-playlist',
       '--no-warnings',
       '--no-progress',
       '--restrict-filenames',
+      '--geo-bypass',
       '--max-filesize',
       '500M',
       '--js-runtimes',
@@ -345,71 +462,109 @@ export async function downloadFullVideo(
     if (cookiesSource) {
       const cookiesFile = path.join(tempDir, 'cookies.txt');
       fs.writeFileSync(cookiesFile, cookiesSource, { mode: 0o600 });
-      args.push('--cookies', cookiesFile);
+      baseArgs.push('--cookies', cookiesFile);
     }
 
     const proxyUrl = process.env.YTDLP_PROXY?.trim();
     if (proxyUrl) {
-      args.push('--proxy', proxyUrl);
+      baseArgs.push('--proxy', proxyUrl);
     }
 
-    args.push(safeUrl);
+    const desktopArgs = [
+      ...baseArgs,
+      '--user-agent',
+      CHROME_USER_AGENT,
+      '--add-header',
+      'Accept-Language:en-US,en;q=0.9',
+      ...(originReferer ? ['--referer', originReferer] : []),
+      safeUrl,
+    ];
 
     try {
-      await execFileAsync(ytDlpPath, args, {
+      await execFileAsync(ytDlpPath, desktopArgs, {
         timeout: 180_000,
         maxBuffer: 10 * 1024 * 1024,
       });
-    } catch (execErr) {
-      const stderr =
-        execErr && typeof execErr === 'object' && 'stderr' in execErr
-          ? String((execErr as { stderr?: unknown }).stderr ?? '')
-          : '';
-      const stdout =
-        execErr && typeof execErr === 'object' && 'stdout' in execErr
-          ? String((execErr as { stdout?: unknown }).stdout ?? '')
-          : '';
-      const combined = `${stderr}\n${stdout}\n${execErr instanceof Error ? execErr.message : ''}`;
+    } catch (firstErr) {
+      const getCombinedOutput = (err: unknown) => {
+        const stderr =
+          err && typeof err === 'object' && 'stderr' in err
+            ? String((err as { stderr?: unknown }).stderr ?? '')
+            : '';
+        const stdout =
+          err && typeof err === 'object' && 'stdout' in err
+            ? String((err as { stdout?: unknown }).stdout ?? '')
+            : '';
+        return `${stderr}\n${stdout}`.trim();
+      };
 
-      const cobaltUrl =
-        options?.cobaltApiUrl?.trim() || process.env.COBALT_API_URL?.trim() || '';
-      if (cobaltUrl) {
-        const cobaltResult = await tryCobaltDownload(cobaltUrl, safeUrl, quality, tempDir);
-        if (cobaltResult) {
-          return cobaltResult;
+      let combined = getCombinedOutput(firstErr);
+      const shouldSkipRetry =
+        /sign in to confirm|not a bot|use --cookies|file is larger than max-filesize|aborting due to --max-filesize/i.test(
+          combined
+        );
+
+      let succeeded = false;
+      if (!shouldSkipRetry) {
+        try {
+          const mobileArgs = [
+            ...baseArgs,
+            '--no-check-certificates',
+            '--user-agent',
+            MOBILE_SAFARI_USER_AGENT,
+            safeUrl,
+          ];
+          await execFileAsync(ytDlpPath, mobileArgs, {
+            timeout: 180_000,
+            maxBuffer: 10 * 1024 * 1024,
+          });
+          succeeded = true;
+        } catch (retryErr) {
+          combined = `${combined}\n${getCombinedOutput(retryErr)}`.trim();
         }
       }
 
-      if (
-        /sign in to confirm|not a bot|use --cookies/i.test(combined) &&
-        isYouTubeUrl(safeUrl)
-      ) {
+      if (!succeeded) {
+        const cobaltUrl =
+          options?.cobaltApiUrl?.trim() || process.env.COBALT_API_URL?.trim() || '';
+        if (cobaltUrl) {
+          const cobaltResult = await tryCobaltDownload(cobaltUrl, safeUrl, quality, tempDir);
+          if (cobaltResult) {
+            return cobaltResult;
+          }
+        }
+
+        if (
+          /sign in to confirm|not a bot|use --cookies/i.test(combined) &&
+          isYouTubeUrl(safeUrl)
+        ) {
+          throw new VideoDownloadError(
+            'YouTube blocked this cloud server IP with bot verification ("Sign in to confirm you’re not a bot"). Expand "YouTube Session Options" below to paste/upload your browser cookies.txt (or add a Cobalt/proxy URL) so the full MP4 video can download.',
+            422,
+            'YOUTUBE_BOT_VERIFICATION'
+          );
+        }
+
+        if (/file is larger than max-filesize|aborting due to --max-filesize/i.test(combined)) {
+          throw new VideoDownloadError(
+            'This full video exceeds the 500 MB per-file download limit. Choose 720p or 480p quality and retry.',
+            422,
+            'VIDEO_TOO_LARGE'
+          );
+        }
+
+        const firstErrorLine =
+          combined
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => /^ERROR:/i.test(l)) || 'Full video extraction failed for this URL.';
+
         throw new VideoDownloadError(
-          'YouTube blocked this cloud server IP with bot verification ("Sign in to confirm you’re not a bot"). Expand "YouTube Session Options" below to paste/upload your browser cookies.txt (or add a Cobalt/proxy URL) so the full MP4 video can download.',
+          firstErrorLine.replace(/^ERROR:\s*/i, ''),
           422,
-          'YOUTUBE_BOT_VERIFICATION'
+          'VIDEO_EXTRACTION_FAILED'
         );
       }
-
-      if (/file is larger than max-filesize|max-filesize/i.test(combined)) {
-        throw new VideoDownloadError(
-          'This full video exceeds the 500 MB per-file download limit. Choose 720p or 480p quality and retry.',
-          422,
-          'VIDEO_TOO_LARGE'
-        );
-      }
-
-      const firstErrorLine =
-        combined
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .find((l) => /^ERROR:/i.test(l)) || 'Full video extraction failed for this URL.';
-
-      throw new VideoDownloadError(
-        firstErrorLine.replace(/^ERROR:\s*/i, ''),
-        422,
-        'VIDEO_EXTRACTION_FAILED'
-      );
     }
 
     const files = fs

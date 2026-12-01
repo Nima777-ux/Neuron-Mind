@@ -448,19 +448,19 @@ export function HubView({
   ];
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#071126] px-4 lg:px-8 py-8">
+    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#18181B] px-4 lg:px-8 py-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <section className="space-y-2">
-          <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-blue-300/80">{t.hub.kicker}</p>
-          <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-slate-100">
+          <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-zinc-400">{t.hub.kicker}</p>
+          <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-zinc-100">
             {t.hub.title}
           </h2>
-          <p className="text-sm lg:text-base text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+          <p className="text-sm lg:text-base text-slate-600 dark:text-zinc-300 max-w-2xl leading-relaxed">
             {t.hub.subtitle}
           </p>
         </section>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#132852] border border-blue-900/10 dark:border-blue-400/20">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#27272B] border border-blue-900/10 dark:border-zinc-800">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -468,8 +468,8 @@ export function HubView({
               onClick={() => setActiveTab(tab.id)}
               className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 activeTab === tab.id
-                  ? 'bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3B] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-300 hover:text-[#0B1B3B] dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -479,7 +479,7 @@ export function HubView({
 
         {activeTab === 'meetings' ? (
           <section className="space-y-5">
-            <div className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] flex flex-wrap items-center gap-3">
+            <div className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled={!isOnline || transcribing}
@@ -487,7 +487,7 @@ export function HubView({
                 className={`min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
                   isRecording
                     ? 'bg-red-700 hover:bg-red-800 text-white'
-                    : 'bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500'
+                    : 'bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500'
                 }`}
               >
                 {isRecording ? (
@@ -511,14 +511,14 @@ export function HubView({
                 type="button"
                 disabled={!isOnline || transcribing || isRecording}
                 onClick={() => audioInputRef.current?.click()}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#132852] hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] text-[#102A5C] dark:text-blue-200 disabled:opacity-40"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#27272B] hover:bg-[#EAF0FA] dark:hover:bg-[#323238] text-[#102A5C] dark:text-zinc-200 disabled:opacity-40"
               >
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 <span>{t.hub.uploadAudioButton}</span>
               </button>
 
               {transcribing ? (
-                <div className="inline-flex items-center gap-2 text-xs text-[#102A5C] dark:text-blue-300">
+                <div className="inline-flex items-center gap-2 text-xs text-[#102A5C] dark:text-zinc-300">
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   <span>{t.hub.transcribingLabel}</span>
                 </div>
@@ -532,16 +532,16 @@ export function HubView({
             ) : null}
 
             {meetingNotice ? (
-              <div className="p-3 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA] dark:bg-[#132852] text-xs font-medium text-[#102A5C] dark:text-blue-200">
+              <div className="p-3 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA] dark:bg-[#27272B] text-xs font-medium text-[#102A5C] dark:text-zinc-200">
                 {meetingNotice}
               </div>
             ) : null}
 
             {meetingResult ? (
               <div className="space-y-4">
-                <article className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-4">
+                <article className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-slate-100">
+                    <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-zinc-100">
                       {t.hub.actionItemsTitle}
                     </h3>
                     <div className="flex flex-wrap items-center gap-2">
@@ -549,7 +549,7 @@ export function HubView({
                         <button
                           type="button"
                           onClick={() => void handleConvertMeetingActions()}
-                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md bg-[#102A5C] dark:bg-blue-600 text-white hover:bg-[#0B1D42] dark:hover:bg-blue-500"
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md bg-[#102A5C] dark:bg-zinc-600 text-white hover:bg-[#0B1D42] dark:hover:bg-zinc-500"
                         >
                           <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{t.hub.convertActionsToTasks}</span>
@@ -558,22 +558,22 @@ export function HubView({
                       <button
                         type="button"
                         onClick={() => void handleSaveMeetingDoc()}
-                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md border border-blue-900/20 dark:border-blue-400/25 text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md border border-blue-900/20 dark:border-zinc-700 text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
                       >
                         <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t.hub.saveMeetingDoc}</span>
                       </button>
                     </div>
                   </div>
-                  <p dir="auto" className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                  <p dir="auto" className="text-sm text-slate-800 dark:text-zinc-200 leading-relaxed">
                     {meetingResult.summary}
                   </p>
                   {meetingResult.decisions.length > 0 ? (
-                    <div className="space-y-1.5 pt-2 border-t border-blue-950/10 dark:border-blue-400/15">
-                      <h4 className="text-xs font-semibold text-[#102A5C] dark:text-blue-300">
+                    <div className="space-y-1.5 pt-2 border-t border-blue-950/10 dark:border-zinc-800">
+                      <h4 className="text-xs font-semibold text-[#102A5C] dark:text-zinc-300">
                         {t.hub.decisionsTitle}
                       </h4>
-                      <ul className="list-disc list-inside text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                      <ul className="list-disc list-inside text-xs text-slate-700 dark:text-zinc-200 space-y-1">
                         {meetingResult.decisions.map((d, i) => (
                           <li key={i} dir="auto">
                             {d}
@@ -583,14 +583,14 @@ export function HubView({
                     </div>
                   ) : null}
                   {meetingResult.actionItems.length > 0 ? (
-                    <ul className="divide-y divide-blue-950/10 dark:divide-blue-400/15 border border-blue-900/10 dark:border-blue-400/20 rounded-lg">
+                    <ul className="divide-y divide-blue-950/10 dark:divide-zinc-800 border border-blue-900/10 dark:border-zinc-800 rounded-lg">
                       {meetingResult.actionItems.map((item, i) => (
                         <li key={i} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                          <span dir="auto" className="text-[#0B1B3B] dark:text-slate-100 font-medium">
+                          <span dir="auto" className="text-[#0B1B3B] dark:text-zinc-100 font-medium">
                             {item.title}
                             {item.owner ? ` (${item.owner})` : ''}
                           </span>
-                          <span className="font-mono text-[#1E3A8A] dark:text-blue-300 uppercase">
+                          <span className="font-mono text-[#1E3A8A] dark:text-zinc-300 uppercase">
                             {item.priority}
                           </span>
                         </li>
@@ -599,11 +599,11 @@ export function HubView({
                   ) : null}
                 </article>
 
-                <article className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-2">
-                  <h3 className="text-xs font-semibold text-[#102A5C] dark:text-blue-300">
+                <article className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-2">
+                  <h3 className="text-xs font-semibold text-[#102A5C] dark:text-zinc-300">
                     {t.hub.transcriptTitle}
                   </h3>
-                  <p dir="auto" className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">
+                  <p dir="auto" className="text-xs sm:text-sm text-slate-700 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed">
                     {meetingResult.transcript}
                   </p>
                 </article>
@@ -614,20 +614,20 @@ export function HubView({
 
         {activeTab === 'finance' ? (
           <section className="space-y-5">
-            <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA]/70 dark:bg-[#132852]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA]/70 dark:bg-[#27272B]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1B3B] dark:text-slate-100">
-                  <Info className="h-4 w-4 text-[#102A5C] dark:text-blue-300 shrink-0" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1B3B] dark:text-zinc-100">
+                  <Info className="h-4 w-4 text-[#102A5C] dark:text-zinc-300 shrink-0" aria-hidden="true" />
                   <span>{t.hub.financeGuideTitle}</span>
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed max-w-2xl">
+                <p className="text-xs text-slate-700 dark:text-zinc-200 leading-relaxed max-w-2xl">
                   {t.hub.financeGuideBody}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onDraftInAssistant(t.hub.analyzeFinancePrompt)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white shrink-0 whitespace-nowrap"
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white shrink-0 whitespace-nowrap"
               >
                 <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.hub.analyzeFinanceAi}</span>
@@ -641,30 +641,30 @@ export function HubView({
                 return (
                   <div
                     key={row.currency}
-                    className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-2"
+                    className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-2"
                   >
                     <div className="flex items-center justify-between">
-                      <p className="font-mono text-xs font-semibold text-[#1E3A8A] dark:text-blue-300">
+                      <p className="font-mono text-xs font-semibold text-[#1E3A8A] dark:text-zinc-300">
                         {row.currency}
                       </p>
-                      <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-zinc-400">
                         {t.hub.savingsRateLabel}: {formatNumber(savingsRate)}%
                       </span>
                     </div>
                     <div className="text-xs space-y-1">
                       <div className="flex justify-between">
-                        <span className="text-slate-500 dark:text-slate-400">{t.hub.totalIncomeLabel}</span>
+                        <span className="text-slate-500 dark:text-zinc-400">{t.hub.totalIncomeLabel}</span>
                         <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
                           +{formatNumber(row.income)}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-500 dark:text-slate-400">{t.hub.totalExpenseLabel}</span>
+                        <span className="text-slate-500 dark:text-zinc-400">{t.hub.totalExpenseLabel}</span>
                         <span className="font-mono tabular-nums text-red-700 dark:text-red-400 font-medium">
                           -{formatNumber(row.expense)}
                         </span>
                       </div>
-                      <div className="pt-1 border-t border-blue-950/10 dark:border-blue-400/15 flex justify-between font-semibold text-[#0B1B3B] dark:text-slate-100">
+                      <div className="pt-1 border-t border-blue-950/10 dark:border-zinc-800 flex justify-between font-semibold text-[#0B1B3B] dark:text-zinc-100">
                         <span>{t.hub.netBalanceLabel}</span>
                         <span className="font-mono tabular-nums">{formatNumber(row.net)}</span>
                       </div>
@@ -676,16 +676,16 @@ export function HubView({
 
             <form
               onSubmit={handleAddFinance}
-              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3"
+              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3"
             >
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <select
                   value={finType}
                   onChange={(e) => setFinType(e.target.value as FinanceEntryType)}
-                  className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 >
-                  <option value="expense" className="bg-white dark:bg-[#0D1B36]">{t.hub.financeExpense}</option>
-                  <option value="income" className="bg-white dark:bg-[#0D1B36]">{t.hub.financeIncome}</option>
+                  <option value="expense" className="bg-white dark:bg-[#1E1E22]">{t.hub.financeExpense}</option>
+                  <option value="income" className="bg-white dark:bg-[#1E1E22]">{t.hub.financeIncome}</option>
                 </select>
                 <input
                   type="number"
@@ -694,22 +694,22 @@ export function HubView({
                   value={finAmount}
                   onChange={(e) => setFinAmount(e.target.value)}
                   placeholder={t.hub.financeAmountPlaceholder}
-                  className="min-h-[42px] px-3.5 py-2 text-sm font-mono tabular-nums rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="min-h-[42px] px-3.5 py-2 text-sm font-mono tabular-nums rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <select
                   value={finCurrency}
                   onChange={(e) => setFinCurrency(e.target.value as FinanceCurrency)}
-                  className="min-h-[42px] px-3 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="min-h-[42px] px-3 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 >
-                  <option value="USD" className="bg-white dark:bg-[#0D1B36]">USD</option>
-                  <option value="IRR" className="bg-white dark:bg-[#0D1B36]">IRR</option>
-                  <option value="EUR" className="bg-white dark:bg-[#0D1B36]">EUR</option>
+                  <option value="USD" className="bg-white dark:bg-[#1E1E22]">USD</option>
+                  <option value="IRR" className="bg-white dark:bg-[#1E1E22]">IRR</option>
+                  <option value="EUR" className="bg-white dark:bg-[#1E1E22]">EUR</option>
                 </select>
                 <input
                   type="date"
                   value={finDate}
                   onChange={(e) => setFinDate(e.target.value)}
-                  className="min-h-[42px] px-3 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="min-h-[42px] px-3 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -719,7 +719,7 @@ export function HubView({
                   value={finCategory}
                   onChange={(e) => setFinCategory(e.target.value)}
                   placeholder={t.hub.financeCategoryPlaceholder}
-                  className="sm:w-1/3 min-h-[42px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="sm:w-1/3 min-h-[42px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <input
                   type="text"
@@ -727,12 +727,12 @@ export function HubView({
                   value={finNote}
                   onChange={(e) => setFinNote(e.target.value)}
                   placeholder={t.hub.financeNotePlaceholder}
-                  className="flex-1 min-h-[42px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="flex-1 min-h-[42px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!finAmount || Number(finAmount) <= 0}
-                  className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg whitespace-nowrap"
+                  className="min-h-[42px] px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg whitespace-nowrap"
                 >
                   {t.hub.addEntryButton}
                 </button>
@@ -740,8 +740,8 @@ export function HubView({
             </form>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3">
-                <h3 className="text-xs font-semibold text-[#0B1B3B] dark:text-slate-100">
+              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3">
+                <h3 className="text-xs font-semibold text-[#0B1B3B] dark:text-zinc-100">
                   {t.hub.budgetLimitsTitle}
                 </h3>
                 <form onSubmit={handleSetBudget} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -751,7 +751,7 @@ export function HubView({
                     value={budgetCat}
                     onChange={(e) => setBudgetCat(e.target.value)}
                     placeholder={t.hub.budgetCategoryPlaceholder}
-                    className="sm:col-span-2 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="sm:col-span-2 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                   <input
                     type="number"
@@ -760,27 +760,27 @@ export function HubView({
                     value={budgetLimit}
                     onChange={(e) => setBudgetLimit(e.target.value)}
                     placeholder={t.hub.budgetLimitPlaceholder}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                   <select
                     value={budgetCur}
                     onChange={(e) => setBudgetCur(e.target.value as FinanceCurrency)}
-                    className="min-h-[38px] px-2.5 py-1.5 text-xs font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[38px] px-2.5 py-1.5 text-xs font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   >
-                    <option value="USD" className="bg-white dark:bg-[#0D1B36]">USD</option>
-                    <option value="IRR" className="bg-white dark:bg-[#0D1B36]">IRR</option>
-                    <option value="EUR" className="bg-white dark:bg-[#0D1B36]">EUR</option>
+                    <option value="USD" className="bg-white dark:bg-[#1E1E22]">USD</option>
+                    <option value="IRR" className="bg-white dark:bg-[#1E1E22]">IRR</option>
+                    <option value="EUR" className="bg-white dark:bg-[#1E1E22]">EUR</option>
                   </select>
                   <button
                     type="submit"
                     disabled={!budgetCat.trim() || !budgetLimit || Number(budgetLimit) <= 0}
-                    className="sm:col-span-4 min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#EAF0FA] dark:bg-[#132852] hover:bg-blue-100 dark:hover:bg-[#1A3568] text-[#102A5C] dark:text-blue-200 disabled:opacity-40"
+                    className="sm:col-span-4 min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#EAF0FA] dark:bg-[#27272B] hover:bg-blue-100 dark:hover:bg-[#323238] text-[#102A5C] dark:text-zinc-200 disabled:opacity-40"
                   >
                     {t.hub.setBudgetButton}
                   </button>
                 </form>
                 {budgetTargets.length > 0 ? (
-                  <div className="space-y-2.5 pt-2 border-t border-blue-950/10 dark:border-blue-400/15">
+                  <div className="space-y-2.5 pt-2 border-t border-blue-950/10 dark:border-zinc-800">
                     {budgetTargets.map((b) => {
                       const spent = financialEntries
                         .filter(
@@ -795,11 +795,11 @@ export function HubView({
                       return (
                         <div key={`${b.category}-${b.currency}`} className="space-y-1 text-xs">
                           <div className="flex items-center justify-between gap-2">
-                            <span dir="auto" className="font-medium text-[#0B1B3B] dark:text-slate-100">
+                            <span dir="auto" className="font-medium text-[#0B1B3B] dark:text-zinc-100">
                               {b.category} ({b.currency})
                             </span>
                             <div className="flex items-center gap-2 font-mono tabular-nums">
-                              <span className={rawPct >= 100 ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}>
+                              <span className={rawPct >= 100 ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-slate-600 dark:text-zinc-300'}>
                                 {formatNumber(spent)} / {formatNumber(b.monthlyLimit)} ({rawPct}%)
                               </span>
                               {onDeleteBudgetTarget ? (
@@ -807,21 +807,21 @@ export function HubView({
                                   type="button"
                                   onClick={() => onDeleteBudgetTarget(b.category, b.currency)}
                                   aria-label={t.tasks.deleteTask}
-                                  className="text-slate-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-400"
+                                  className="text-slate-400 dark:text-zinc-500 hover:text-red-700 dark:hover:text-red-400"
                                 >
                                   <Trash2 className="h-3 w-3" aria-hidden="true" />
                                 </button>
                               ) : null}
                             </div>
                           </div>
-                          <div className="h-2 w-full rounded-full bg-[#EAF0FA] dark:bg-[#132852] overflow-hidden">
+                          <div className="h-2 w-full rounded-full bg-[#EAF0FA] dark:bg-[#27272B] overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
                                 rawPct >= 100
                                   ? 'bg-red-600'
                                   : rawPct >= 80
                                     ? 'bg-amber-500'
-                                    : 'bg-[#102A5C] dark:bg-blue-500'
+                                    : 'bg-[#102A5C] dark:bg-zinc-400'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
@@ -833,12 +833,12 @@ export function HubView({
                 ) : null}
               </div>
 
-              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3">
-                <h3 className="text-xs font-semibold text-[#0B1B3B] dark:text-slate-100">
+              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3">
+                <h3 className="text-xs font-semibold text-[#0B1B3B] dark:text-zinc-100">
                   {t.hub.categoryBreakdownTitle}
                 </h3>
                 {expenseBreakdown.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">—</p>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">—</p>
                 ) : (
                   <div className="space-y-2">
                     {expenseBreakdown.slice(0, 6).map((row) => {
@@ -848,16 +848,16 @@ export function HubView({
                       return (
                         <div key={`${row.category}-${row.currency}`} className="space-y-1 text-xs">
                           <div className="flex items-center justify-between">
-                            <span dir="auto" className="font-medium text-slate-700 dark:text-slate-200">
+                            <span dir="auto" className="font-medium text-slate-700 dark:text-zinc-200">
                               {row.category}
                             </span>
-                            <span className="font-mono tabular-nums text-[#0B1B3B] dark:text-slate-100">
+                            <span className="font-mono tabular-nums text-[#0B1B3B] dark:text-zinc-100">
                               {formatNumber(row.total)} {row.currency} ({share}%)
                             </span>
                           </div>
-                          <div className="h-1.5 w-full rounded-full bg-[#EAF0FA] dark:bg-[#132852] overflow-hidden">
+                          <div className="h-1.5 w-full rounded-full bg-[#EAF0FA] dark:bg-[#27272B] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#1E3A8A] dark:bg-blue-500"
+                              className="h-full rounded-full bg-[#1E3A8A] dark:bg-zinc-400"
                               style={{ width: `${Math.min(share, 100)}%` }}
                             />
                           </div>
@@ -870,7 +870,7 @@ export function HubView({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#132852] border border-blue-900/10 dark:border-blue-400/20">
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#27272B] border border-blue-900/10 dark:border-zinc-800">
                 {(['all', 'income', 'expense'] as const).map((f) => (
                   <button
                     key={f}
@@ -878,8 +878,8 @@ export function HubView({
                     onClick={() => setFinFilter(f)}
                     className={`min-h-[32px] px-3 py-1 text-xs font-medium rounded-md ${
                       finFilter === f
-                        ? 'bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3B] dark:hover:text-white'
+                        ? 'bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 shadow-2xs'
+                        : 'text-slate-600 dark:text-zinc-300 hover:text-[#0B1B3B] dark:hover:text-white'
                     }`}
                   >
                     {f === 'all'
@@ -894,28 +894,28 @@ export function HubView({
                 type="button"
                 onClick={handleExportFinanceCsv}
                 disabled={financialEntries.length === 0}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568] disabled:opacity-40"
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238] disabled:opacity-40"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.hub.exportFinanceCsv}</span>
               </button>
             </div>
 
-            <div className="border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl divide-y divide-blue-950/10 dark:divide-blue-400/15">
+            <div className="border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl divide-y divide-blue-950/10 dark:divide-zinc-800">
               {filteredFinance.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">—</p>
+                <p className="p-6 text-center text-xs text-slate-500 dark:text-zinc-400">—</p>
               ) : (
                 filteredFinance.map((item) => (
                   <div
                     key={item.id}
-                    className="p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFD] dark:hover:bg-[#132852]/60 text-xs sm:text-sm"
+                    className="p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFD] dark:hover:bg-[#27272B]/60 text-xs sm:text-sm"
                   >
                     <div className="min-w-0">
-                      <p dir="auto" className="font-medium text-[#0B1B3B] dark:text-slate-100">
+                      <p dir="auto" className="font-medium text-[#0B1B3B] dark:text-zinc-100">
                         {item.category}
                         {item.note ? ` · ${item.note}` : ''}
                       </p>
-                      <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-zinc-400">
                         {item.date}
                       </p>
                     </div>
@@ -948,22 +948,22 @@ export function HubView({
 
         {activeTab === 'vault' ? (
           <section className="space-y-5">
-            <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA]/70 dark:bg-[#132852]/70 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1B3B] dark:text-slate-100">
-                <ShieldCheck className="h-4 w-4 text-[#102A5C] dark:text-blue-300 shrink-0" aria-hidden="true" />
+            <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA]/70 dark:bg-[#27272B]/70 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1B3B] dark:text-zinc-100">
+                <ShieldCheck className="h-4 w-4 text-[#102A5C] dark:text-zinc-300 shrink-0" aria-hidden="true" />
                 <span>{t.hub.vaultGuideTitle}</span>
               </div>
-              <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+              <p className="text-xs text-slate-700 dark:text-zinc-200 leading-relaxed">
                 {t.hub.vaultGuideBody}
               </p>
-              <p className="text-[11px] font-mono text-[#102A5C]/80 dark:text-blue-300/80">
+              <p className="text-[11px] font-mono text-[#102A5C]/80 dark:text-zinc-400">
                 {t.hub.vaultZeroPlaintextNote}
               </p>
             </div>
 
             {!sessionPassphrase ? (
-              <div className="p-6 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-4 max-w-lg">
-                <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              <div className="p-6 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-4 max-w-lg">
+                <p className="text-sm text-slate-700 dark:text-zinc-200 leading-relaxed">
                   {t.hub.vaultMasterPrompt}
                 </p>
                 <form onSubmit={(e) => void handleUnlockVault(e)} className="space-y-3">
@@ -976,7 +976,7 @@ export function HubView({
                         ? t.hub.vaultUnlockPassPlaceholder
                         : t.hub.vaultCreatePassPlaceholder
                     }
-                    className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                   {vaultError ? (
                     <p className="text-xs text-red-700 dark:text-red-400">{vaultError}</p>
@@ -985,7 +985,7 @@ export function HubView({
                     <button
                       type="submit"
                       disabled={vaultPassphrase.length < 4}
-                      className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg"
+                      className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg"
                     >
                       <Unlock className="h-4 w-4" aria-hidden="true" />
                       <span>{t.hub.vaultUnlockButton}</span>
@@ -1003,7 +1003,7 @@ export function HubView({
                         <button
                           type="button"
                           onClick={() => setConfirmVaultReset(true)}
-                          className="text-xs text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400"
+                          className="text-xs text-slate-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-400"
                         >
                           Reset Vault
                         </button>
@@ -1021,7 +1021,7 @@ export function HubView({
                   <button
                     type="button"
                     onClick={handleLockVault}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
                   >
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{t.hub.vaultLockButton}</span>
@@ -1030,7 +1030,7 @@ export function HubView({
 
                 <form
                   onSubmit={(e) => void handleAddVaultSecret(e)}
-                  className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] grid grid-cols-1 sm:grid-cols-4 gap-3"
+                  className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] grid grid-cols-1 sm:grid-cols-4 gap-3"
                 >
                   <input
                     type="text"
@@ -1038,7 +1038,7 @@ export function HubView({
                     value={vaultLabel}
                     onChange={(e) => setVaultLabel(e.target.value)}
                     placeholder={t.hub.vaultLabelPlaceholder}
-                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                   <input
                     type="text"
@@ -1046,29 +1046,29 @@ export function HubView({
                     value={vaultUsername}
                     onChange={(e) => setVaultUsername(e.target.value)}
                     placeholder={t.hub.vaultUserPlaceholder}
-                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                   <input
                     type="password"
                     value={vaultSecret}
                     onChange={(e) => setVaultSecret(e.target.value)}
                     placeholder={t.hub.vaultSecretPlaceholder}
-                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                    className="min-h-[42px] px-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!vaultLabel.trim() || !vaultSecret.trim()}
-                    className="min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg whitespace-nowrap"
+                    className="min-h-[42px] px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg whitespace-nowrap"
                   >
                     {t.hub.vaultAddButton}
                   </button>
                 </form>
 
                 {vaultNotice ? (
-                  <p className="text-xs text-[#102A5C] dark:text-blue-300 font-medium">{vaultNotice}</p>
+                  <p className="text-xs text-[#102A5C] dark:text-zinc-300 font-medium">{vaultNotice}</p>
                 ) : null}
 
-                <div className="border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl divide-y divide-blue-950/10 dark:divide-blue-400/15">
+                <div className="border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl divide-y divide-blue-950/10 dark:divide-zinc-800">
                   {vaultEntries.map((item) => {
                     const shown = Boolean(revealedIds[item.id]);
                     return (
@@ -1077,11 +1077,11 @@ export function HubView({
                         className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <p dir="auto" className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+                          <p dir="auto" className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
                             {item.label}
                           </p>
-                          <p className="text-xs text-slate-600 dark:text-slate-300">{item.username || '—'}</p>
-                          <p className="text-xs font-mono text-[#102A5C] dark:text-blue-300 mt-1">
+                          <p className="text-xs text-slate-600 dark:text-zinc-300">{item.username || '—'}</p>
+                          <p className="text-xs font-mono text-[#102A5C] dark:text-zinc-300 mt-1">
                             {shown ? item.secret : '••••••••••••'}
                           </p>
                         </div>
@@ -1094,7 +1094,7 @@ export function HubView({
                                 [item.id]: !prev[item.id],
                               }))
                             }
-                            className="p-2 rounded border border-blue-900/15 dark:border-blue-400/20 text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                            className="p-2 rounded border border-blue-900/15 dark:border-zinc-800 text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
                             aria-label="Toggle reveal"
                           >
                             {shown ? (
@@ -1109,7 +1109,7 @@ export function HubView({
                               void navigator.clipboard?.writeText(item.secret);
                               setVaultNotice(`${item.label}: copied`);
                             }}
-                            className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 text-xs font-medium rounded border border-blue-900/15 dark:border-blue-400/20 text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                            className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 text-xs font-medium rounded border border-blue-900/15 dark:border-zinc-800 text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
                           >
                             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{t.hub.vaultCopySecret}</span>
@@ -1136,7 +1136,7 @@ export function HubView({
           <section className="space-y-4">
             <div className="relative max-w-sm">
               <Search
-                className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+                className="h-4 w-4 text-slate-400 dark:text-zinc-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -1145,13 +1145,13 @@ export function HubView({
                 value={activitySearch}
                 onChange={(e) => setActivitySearch(e.target.value)}
                 placeholder={t.hub.activitySearchPlaceholder}
-                className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="w-full min-h-[40px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
             </div>
 
-            <div className="border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl divide-y divide-blue-950/10 dark:divide-blue-400/15">
+            <div className="border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl divide-y divide-blue-950/10 dark:divide-zinc-800">
               {filteredActivity.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                <p className="p-6 text-center text-xs text-slate-500 dark:text-zinc-400">
                   {t.hub.activityEmpty}
                 </p>
               ) : (
@@ -1161,15 +1161,15 @@ export function HubView({
                     className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <p dir="auto" className="text-sm font-medium text-[#0B1B3B] dark:text-slate-100">
+                      <p dir="auto" className="text-sm font-medium text-[#0B1B3B] dark:text-zinc-100">
                         {log.title}
                       </p>
                       {log.details ? (
-                        <p className="text-slate-600 dark:text-slate-300 font-mono truncate">{log.details}</p>
+                        <p className="text-slate-600 dark:text-zinc-300 font-mono truncate">{log.details}</p>
                       ) : null}
                     </div>
                     <div className="flex items-center gap-3 shrink-0 font-mono tabular-nums">
-                      <span className="uppercase text-slate-500 dark:text-slate-400">{log.category}</span>
+                      <span className="uppercase text-slate-500 dark:text-zinc-400">{log.category}</span>
                       <span
                         className={
                           log.status === 'error'
@@ -1185,7 +1185,7 @@ export function HubView({
                             ? t.hub.statusWarning
                             : t.hub.statusSuccess}
                       </span>
-                      <span className="text-slate-400 dark:text-slate-500">{formatDateTime(log.createdAt)}</span>
+                      <span className="text-slate-400 dark:text-zinc-500">{formatDateTime(log.createdAt)}</span>
                     </div>
                   </div>
                 ))

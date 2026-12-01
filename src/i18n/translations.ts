@@ -7,11 +7,15 @@ export interface TranslationDictionary {
     tasks: string;
     emails: string;
     files: string;
+    office: string;
+    model3d: string;
     calendar: string;
     memory: string;
     automations: string;
     research: string;
     workbench: string;
+    network: string;
+    battery: string;
     hub: string;
     settings: string;
     workspaceModules: string;
@@ -32,6 +36,7 @@ export interface TranslationDictionary {
   auth: {
     localWorkspace: string;
     signInWithGoogle: string;
+    signUpWithGoogle: string;
     signOut: string;
     signedIn: string;
     cloudSyncActive: string;
@@ -41,6 +46,28 @@ export interface TranslationDictionary {
     connectWorkspaceQuick: string;
     workspaceSessionActive: string;
     workspaceNeedsRefresh: string;
+    gateTitle: string;
+    gateSubtitle: string;
+    signInTab: string;
+    signUpTab: string;
+    fullNameLabel: string;
+    fullNamePlaceholder: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    passwordPlaceholder: string;
+    signInSubmit: string;
+    signUpSubmit: string;
+    signingInStatus: string;
+    creatingAccountStatus: string;
+    orEmailDivider: string;
+    googleAutoConnectHint: string;
+    unverifiedTitle: string;
+    unverifiedBody: string;
+    resendVerification: string;
+    checkVerification: string;
+    verificationSentNotice: string;
+    loadingSession: string;
   };
   pwa: {
     installApp: string;
@@ -634,11 +661,15 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       tasks: 'Tasks',
       emails: 'Emails',
       files: 'Files',
+      office: 'Office & PDF Studio',
+      model3d: '3D Model Generator',
       calendar: 'Calendar',
       memory: 'Memory',
       automations: 'Automations',
       research: 'Research & Web',
       workbench: 'Dev & Data',
+      network: 'Internet & Speed',
+      battery: 'Battery Health',
       hub: 'Vault & Finance',
       settings: 'Settings',
       workspaceModules: 'Workspace Modules',
@@ -659,6 +690,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     auth: {
       localWorkspace: 'Local Workspace',
       signInWithGoogle: 'Sign in with Google',
+      signUpWithGoogle: 'Sign up with Google (Auto-connects Gmail & Calendar)',
       signOut: 'Sign out',
       signedIn: 'Signed in',
       cloudSyncActive: 'Firestore sync active',
@@ -668,6 +700,28 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       connectWorkspaceQuick: 'Connect Gmail & Calendar',
       workspaceSessionActive: 'Gmail & Calendar active',
       workspaceNeedsRefresh: 'Your Google account is signed in for cloud sync, but Gmail & Calendar permission needs a quick one-click authorization for this browser session.',
+      gateTitle: 'Sign in to Neuron Mind',
+      gateSubtitle: 'Authenticate first to unlock your bilingual AI workspace. Signing in or signing up with Google automatically connects your Gmail and Google Calendar.',
+      signInTab: 'Sign In',
+      signUpTab: 'Sign Up',
+      fullNameLabel: 'Full Name',
+      fullNamePlaceholder: 'Your name',
+      emailLabel: 'Email Address',
+      emailPlaceholder: 'you@gmail.com',
+      passwordLabel: 'Password',
+      passwordPlaceholder: 'At least 6 characters',
+      signInSubmit: 'Sign In',
+      signUpSubmit: 'Create Account',
+      signingInStatus: 'Signing in...',
+      creatingAccountStatus: 'Creating account...',
+      orEmailDivider: 'or continue with email',
+      googleAutoConnectHint: 'Connects your Gmail inbox, email compose, daily 8:00 PM email summary, and Google Calendar automatically.',
+      unverifiedTitle: 'Verify your email for cloud Firestore sync',
+      unverifiedBody: 'We sent a verification link to your email. Click the link, then press Check Verification. You can connect Gmail & Calendar anytime using Google.',
+      resendVerification: 'Resend Link',
+      checkVerification: 'Check Verification',
+      verificationSentNotice: 'Verification email sent.',
+      loadingSession: 'Checking your session...',
     },
     pwa: {
       installApp: 'Install App',
@@ -1245,9 +1299,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       automationRanNotice: 'Automation executed and logged.',
     },
     designers: {
-      buttonLabel: 'Designers',
-      modalTitle: 'System Designers',
-      modalSubtitle: 'Designed and engineered for Neuron Mind. Contact either system designer directly via WhatsApp or Email.',
+      buttonLabel: 'Designer',
+      modalTitle: 'System Designer',
+      modalSubtitle: 'Designed and engineered for Neuron Mind. Connect directly via the links below.',
       roleLabel: 'System Designer',
       whatsappLabel: 'WhatsApp',
       emailLabel: 'Email',
@@ -1269,11 +1323,15 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       tasks: 'وظایف',
       emails: 'ایمیل‌ها',
       files: 'فایل‌ها',
+      office: 'آفیس و PDF',
+      model3d: 'ساخت مدل سه‌بعدی',
       calendar: 'تقویم',
       memory: 'حافظه',
       automations: 'خودکارسازی',
       research: 'تحقیق و وب',
       workbench: 'کد و پایگاه‌داده',
+      network: 'اینترنت و سرعت',
+      battery: 'سلامت باتری',
       hub: 'گاوصندوق و مالی',
       settings: 'تنظیمات',
       workspaceModules: 'ماژول‌های کاری',
@@ -1294,6 +1352,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     auth: {
       localWorkspace: 'فضای کاری محلی',
       signInWithGoogle: 'ورود با گوگل',
+      signUpWithGoogle: 'ثبت‌نام با گوگل (اتصال خودکار جیمیل و تقویم)',
       signOut: 'خروج',
       signedIn: 'وارد شده',
       cloudSyncActive: 'همگام‌سازی Firestore فعال است',
@@ -1303,6 +1362,28 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       connectWorkspaceQuick: 'اتصال جیمیل و تقویم',
       workspaceSessionActive: 'جیمیل و تقویم فعال است',
       workspaceNeedsRefresh: 'حساب گوگل شما برای همگام‌سازی متصل است، اما دسترسی جیمیل و تقویم در این نشست مرورگر نیازمند یک کلیک تایید است.',
+      gateTitle: 'ورود به نورون مایند',
+      gateSubtitle: 'برای دسترسی به فضای کاری هوشمند دوزبانه ابتدا وارد شوید یا ثبت‌نام کنید. ورود با گوگل، جیمیل و تقویم شما را به‌صورت خودکار متصل می‌کند.',
+      signInTab: 'ورود',
+      signUpTab: 'ثبت‌نام',
+      fullNameLabel: 'نام و نام خانوادگی',
+      fullNamePlaceholder: 'نام شما',
+      emailLabel: 'نشانی ایمیل',
+      emailPlaceholder: 'you@gmail.com',
+      passwordLabel: 'رمز عبور',
+      passwordPlaceholder: 'حداقل ۶ کاراکتر',
+      signInSubmit: 'ورود به سیستم',
+      signUpSubmit: 'ایجاد حساب کاربری',
+      signingInStatus: 'در حال ورود...',
+      creatingAccountStatus: 'در حال ساخت حساب...',
+      orEmailDivider: 'یا ادامه با ایمیل و رمز عبور',
+      googleAutoConnectHint: 'صندوق جیمیل، ارسال ایمیل، خلاصه روزانه ساعت ۲۰ و تقویم گوگل را به‌طور خودکار متصل می‌کند.',
+      unverifiedTitle: 'تایید ایمیل برای همگام‌سازی ابری Firestore',
+      unverifiedBody: 'لینک تایید به ایمیل شما ارسال شد. پس از کلیک روی آن، دکمه بررسی تایید را بزنید.',
+      resendVerification: 'ارسال مجدد لینک',
+      checkVerification: 'بررسی تایید',
+      verificationSentNotice: 'ایمیل تایید ارسال شد.',
+      loadingSession: 'در حال بررسی وضعیت ورود...',
     },
     pwa: {
       installApp: 'نصب برنامه',
@@ -1880,9 +1961,9 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
       automationRanNotice: 'خودکارسازی با موفقیت اجرا و ثبت شد.',
     },
     designers: {
-      buttonLabel: 'طراحان سیستم',
-      modalTitle: 'طراحان سیستم',
-      modalSubtitle: 'طراحی و توسعه داده‌شده برای نورون مایند. برای ارتباط مستقیم با طراحان سیستم از واتساپ یا ایمیل استفاده کنید.',
+      buttonLabel: 'طراح سیستم',
+      modalTitle: 'طراح سیستم',
+      modalSubtitle: 'طراحی و توسعه داده‌شده برای نورون مایند. از طریق آیکون‌های زیر در ارتباط باشید.',
       roleLabel: 'طراح سیستم',
       whatsappLabel: 'واتساپ',
       emailLabel: 'ایمیل',

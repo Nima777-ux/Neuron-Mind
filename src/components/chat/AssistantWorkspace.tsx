@@ -2,11 +2,15 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUp,
+  BatteryCharging,
   Bot,
-  Calendar,
+  Check,
+  CheckSquare,
   Code2,
   Compass,
+  Copy,
   Database,
+  FileSpreadsheet,
   FolderOpen,
   FolderPlus,
   Globe,
@@ -27,6 +31,7 @@ import {
   Trash2,
   Volume2,
   Wallet,
+  Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -43,7 +48,8 @@ import {
 import { useVoiceInput } from '../../hooks/useVoiceInput';
 import { useLanguage } from '../../i18n/languageContext';
 import type { ComputerFolderMount } from '../../lib/platform/computerFiles';
-import { synthesizeReplySpeech } from '../../services/assistantApi';
+import { streamReplySpeech, synthesizeReplySpeech } from '../../services/assistantApi';
+import { MarkdownMessage } from './MarkdownMessage';
 import type {
   AgentModuleDescriptor,
   ChatAttachment,
@@ -150,6 +156,105 @@ function getTimeBucket(isoDate: string): 'today' | 'week' | 'older' {
   return 'older';
 }
 
+function normalizeSpeechTextForBrowser(rawText: string): string {
+  return rawText
+    .replace(/```[\s\S]*?```/g, ' Code snippet omitted. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/https?:\/\/[^\s)]+/gi, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*•+]\s+/gm, ', ')
+    .replace(/^\s*\d+[.)]\s+/gm, ', ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/[*_~>|]/g, ' ')
+    .replace(/\r?\n{2,}/g, '. ')
+    .replace(/\r?\n/g, ', ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,.]+/, '')
+    .trim();
+}
+
+function splitBrowserSpeechChunks(cleanText: string): string[] {
+  const sentences = cleanText
+    .slice(0, 4500)
+    .split(/(?<=[.!؟?؛\n])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (sentences.length === 0) return [];
+  const chunks: string[] = [];
+  let current = '';
+  for (const s of sentences) {
+    const limit = chunks.length === 0 ? 150 : 240;
+    if (!current) {
+      current = s;
+    } else if (current.length + 1 + s.length <= limit) {
+      current = `${current} ${s}`;
+    } else {
+      chunks.push(current);
+      current = s;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+function pickSingleBrowserVoice(messageLang: string): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+
+  const langPrefix = messageLang === 'fa' ? 'fa' : 'en';
+  const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+  const pool = langVoices.length > 0 ? langVoices : voices;
+
+  const naturalFirst = (list: SpeechSynthesisVoice[]) => {
+    const preferred = list.filter((v) =>
+      /(natural|neural|online|google|microsoft|samantha|daniel|aria|jenny|guy|ryan)/i.test(v.name)
+    );
+    return preferred.length > 0 ? preferred : list;
+  };
+
+  const maleRegex = /(guy|david|mark|daniel|ryan|george|andrew|brian|christopher|eric|roger|steffan|male|farid|bahram)/i;
+  const femaleRegex = /(aria|jenny|zira|samantha|victoria|karen|libby|sonia|ava|emma|michelle|female|dilara|sara)/i;
+
+  const malePool = naturalFirst(pool.filter((v) => maleRegex.test(v.name) && !femaleRegex.test(v.name)));
+  const femalePool = naturalFirst(pool.filter((v) => femaleRegex.test(v.name)));
+
+  const chosenGender: 'male' | 'female' = Math.random() < 0.5 ? 'male' : 'female';
+  const targetPool =
+    chosenGender === 'male'
+      ? malePool.length > 0
+        ? malePool
+        : femalePool.length > 0
+          ? femalePool
+          : naturalFirst(pool)
+      : femalePool.length > 0
+        ? femalePool
+        : malePool.length > 0
+          ? malePool
+          : naturalFirst(pool);
+
+  return targetPool[Math.floor(Math.random() * targetPool.length)] ?? pool[0] ?? null;
+}
+
+function decodeBase64PcmToFloat32(base64Pcm: string): Float32Array<ArrayBuffer> {
+  const binary = atob(base64Pcm);
+  const byteLen = binary.length;
+  const bytes = new Uint8Array(new ArrayBuffer(byteLen));
+  for (let i = 0; i < byteLen; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const sampleCount = Math.floor(byteLen / 2);
+  const float32 = new Float32Array(new ArrayBuffer(sampleCount * 4));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
+  for (let i = 0; i < sampleCount; i += 1) {
+    float32[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return float32;
+}
+
 export function AssistantWorkspace({
   conversations,
   activeConversation,
@@ -180,11 +285,27 @@ export function AssistantWorkspace({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const lastScheduledSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const nextAudioTimeRef = useRef<number>(0);
+  const ttsSessionRef = useRef<number>(0);
 
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [loadingTtsId, setLoadingTtsId] = useState<string | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+
+  const handleCopyMarkdown = (message: ChatMessage) => {
+    void navigator.clipboard?.writeText(message.content).then(() => {
+      setCopiedMessageId(message.id);
+      window.setTimeout(() => {
+        setCopiedMessageId((prev) => (prev === message.id ? null : prev));
+      }, 1600);
+    });
+  };
 
   const [historyOpen, setHistoryOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
@@ -242,56 +363,256 @@ export function AssistantWorkspace({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [draft]);
 
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, []);
-
   const stopAudioPlayback = () => {
+    ttsSessionRef.current += 1;
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
       audioRef.current = null;
     }
+    for (const src of activeSourcesRef.current) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // ignore stopped nodes
+      }
+    }
+    activeSourcesRef.current.clear();
+    lastScheduledSourceRef.current = null;
+    nextAudioTimeRef.current = 0;
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore speechSynthesis cancel errors
+      }
+    }
+    setLoadingTtsId(null);
     setSpeakingMessageId(null);
   };
 
+  useEffect(() => {
+    return () => {
+      stopAudioPlayback();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const speakWithNaturalBrowserFallback = async (
+    message: ChatMessage,
+    sessionId: number
+  ): Promise<boolean> => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return false;
+    }
+    const cleanText = normalizeSpeechTextForBrowser(message.content);
+    const chunks = splitBrowserSpeechChunks(cleanText);
+    if (chunks.length === 0) return false;
+
+    const msgLang = message.language ?? language;
+    const lockedVoice = pickSingleBrowserVoice(msgLang);
+    window.speechSynthesis.cancel();
+    setLoadingTtsId(null);
+    setSpeakingMessageId(message.id);
+
+    for (const chunkText of chunks) {
+      if (ttsSessionRef.current !== sessionId) return true;
+      await new Promise<void>((resolve, reject) => {
+        const utterance = new SpeechSynthesisUtterance(chunkText);
+        if (lockedVoice) {
+          utterance.voice = lockedVoice;
+          utterance.lang = lockedVoice.lang;
+        } else {
+          utterance.lang = msgLang === 'fa' ? 'fa-IR' : 'en-US';
+        }
+        utterance.rate = 0.98;
+        utterance.pitch = 1.0;
+        utterance.onend = () => resolve();
+        utterance.onerror = (ev) => {
+          if (ev.error === 'interrupted' || ev.error === 'canceled') {
+            resolve();
+          } else {
+            reject(new Error(`Browser speech error: ${ev.error}`));
+          }
+        };
+        window.speechSynthesis.speak(utterance);
+      });
+    }
+
+    if (ttsSessionRef.current === sessionId) {
+      setSpeakingMessageId(null);
+    }
+    return true;
+  };
+
   const handleSpeakMessage = async (message: ChatMessage) => {
-    if (speakingMessageId === message.id) {
+    if (speakingMessageId === message.id || loadingTtsId === message.id) {
       stopAudioPlayback();
       return;
     }
     stopAudioPlayback();
+    const sessionId = ttsSessionRef.current;
     setLocalError(null);
     setLoadingTtsId(message.id);
+
+    const msgLang = message.language ?? language;
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+
+    if (!isOnline) {
+      try {
+        const spoken = await speakWithNaturalBrowserFallback(message, sessionId);
+        if (!spoken && ttsSessionRef.current === sessionId) {
+          setLocalError('Offline speech synthesis is unavailable in this browser.');
+          setLoadingTtsId(null);
+          setSpeakingMessageId(null);
+        }
+      } catch (err) {
+        if (ttsSessionRef.current === sessionId) {
+          setLocalError(err instanceof Error ? err.message : 'Unable to play speech.');
+          setLoadingTtsId(null);
+          setSpeakingMessageId(null);
+        }
+      }
+      return;
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
+    if (!AudioCtx) {
+      try {
+        const { audioBase64, mimeType } = await synthesizeReplySpeech(message.content, msgLang);
+        if (ttsSessionRef.current !== sessionId) return;
+        const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
+        audioRef.current = audio;
+        setLoadingTtsId(null);
+        setSpeakingMessageId(message.id);
+        audio.onended = () => {
+          if (ttsSessionRef.current === sessionId) {
+            setSpeakingMessageId(null);
+            audioRef.current = null;
+          }
+        };
+        audio.onerror = () => {
+          if (ttsSessionRef.current === sessionId) {
+            setSpeakingMessageId(null);
+            audioRef.current = null;
+          }
+        };
+        await audio.play();
+      } catch (err) {
+        if (ttsSessionRef.current === sessionId) {
+          setLocalError(
+            err instanceof Error ? err.message : 'Unable to synthesize audio playback.'
+          );
+          setLoadingTtsId(null);
+          setSpeakingMessageId(null);
+        }
+      }
+      return;
+    }
+
+    let startedPlayback = false;
+    lastScheduledSourceRef.current = null;
+
     try {
-      const { audioBase64, mimeType } = await synthesizeReplySpeech(
-        message.content,
-        message.language ?? language
-      );
-      const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
-      audioRef.current = audio;
-      setSpeakingMessageId(message.id);
-      audio.onended = () => {
-        setSpeakingMessageId(null);
-        audioRef.current = null;
-      };
-      audio.onerror = () => {
-        setSpeakingMessageId(null);
-        audioRef.current = null;
-      };
-      await audio.play();
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      nextAudioTimeRef.current = ctx.currentTime;
+
+      await streamReplySpeech(message.content, msgLang, {
+        signal: controller.signal,
+        onChunk: ({ base64Pcm, sampleRate }) => {
+          if (controller.signal.aborted || ttsSessionRef.current !== sessionId) return;
+          if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') return;
+          const float32 = decodeBase64PcmToFloat32(base64Pcm);
+          if (float32.length === 0) return;
+
+          const rate = sampleRate > 0 ? sampleRate : 24000;
+          const buffer = ctx.createBuffer(1, float32.length, rate);
+          buffer.copyToChannel(float32, 0);
+
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(ctx.destination);
+
+          const startAt = Math.max(ctx.currentTime + 0.02, nextAudioTimeRef.current);
+          source.start(startAt);
+          nextAudioTimeRef.current = startAt + buffer.duration;
+
+          activeSourcesRef.current.add(source);
+          lastScheduledSourceRef.current = source;
+          source.onended = () => {
+            activeSourcesRef.current.delete(source);
+          };
+
+          if (!startedPlayback) {
+            startedPlayback = true;
+            setLoadingTtsId(null);
+            setSpeakingMessageId(message.id);
+          }
+        },
+      });
+
+      if (controller.signal.aborted || ttsSessionRef.current !== sessionId) {
+        return;
+      }
+
+      if (!startedPlayback) {
+        throw new Error('Speech stream completed with no audio.');
+      }
+
+      const remainingMs = Math.max(0, (nextAudioTimeRef.current - ctx.currentTime) * 1000);
+      const finalSource = lastScheduledSourceRef.current as AudioBufferSourceNode | null;
+      if (remainingMs > 20 && finalSource) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, remainingMs + 150);
+          const prevEnded = finalSource.onended;
+          finalSource.onended = (ev: Event) => {
+            prevEnded?.call(finalSource, ev);
+            window.clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
+
+      if (ttsSessionRef.current === sessionId) {
+        stopAudioPlayback();
+      }
     } catch (err) {
-      setLocalError(
-        err instanceof Error ? err.message : 'Unable to synthesize audio playback.'
-      );
-      setSpeakingMessageId(null);
-    } finally {
-      setLoadingTtsId(null);
+      if (controller.signal.aborted || ttsSessionRef.current !== sessionId) {
+        return;
+      }
+      if (!startedPlayback) {
+        try {
+          const usedFallback = await speakWithNaturalBrowserFallback(message, sessionId);
+          if (usedFallback) return;
+        } catch {
+          // surface original error below
+        }
+      }
+      if (ttsSessionRef.current === sessionId) {
+        setLocalError(
+          err instanceof Error ? err.message : 'Unable to synthesize audio playback.'
+        );
+        setLoadingTtsId(null);
+        setSpeakingMessageId(null);
+      }
     }
   };
 
@@ -422,6 +743,20 @@ export function AssistantWorkspace({
       language === 'fa'
         ? [
             {
+              title: 'وظایف و یادآورها',
+              icon: CheckSquare,
+              section: 'tasks' as NavigationSection,
+              desc: 'مدیریت وظایف روزانه، اولویت‌بندی، یادآورهای زمان‌بندی‌شده و برنامه هوشمند روز.',
+              prompt: 'وظایف باز من را لیست کن و برای امروز یک برنامه اولویت‌بندی‌شده بساز.',
+            },
+            {
+              title: 'استودیوی Word، Excel، PPT و PDF',
+              icon: FileSpreadsheet,
+              section: 'office' as NavigationSection,
+              desc: 'ساخت فایل‌های Word، Excel، PowerPoint و PDF با ایجنت، و ادغام یا تبدیل دوطرفه فایل‌ها.',
+              prompt: 'به من کمک کن ساختار یک فایل Excel گزارش فروش و اسلاید PowerPoint آماده کنم.',
+            },
+            {
               title: 'فایل‌ها و کامپیوتر',
               icon: FolderOpen,
               section: 'files' as NavigationSection,
@@ -429,42 +764,42 @@ export function AssistantWorkspace({
               prompt: 'پوشه‌های متصل کامپیوتر من را بررسی کن و فایل‌ها را مرتب و خلاصه کن.',
             },
             {
-              title: 'ایمیل جیمیل و تقویم',
-              icon: Mail,
-              section: 'emails' as NavigationSection,
-              desc: 'خواندن و جستجوی جیمیل، خلاصه‌سازی پیام‌ها، ساخت پیش‌نویس، ارسال ایمیل با تایید شما و همگام‌سازی تقویم گوگل.',
-              prompt: 'ایمیل‌های خوانده‌نشده جیمیل را بررسی کن و رویدادهای پیش‌روی تقویم را هم بیاور.',
-            },
-            {
-              title: 'وظایف، یادآور و برنامه روزانه',
-              icon: Calendar,
-              section: 'tasks' as NavigationSection,
-              desc: 'ساخت وظیفه، تنظیم یادآور تکرارشونده و تولید برنامه زمان‌بندی روزانه به فارسی یا انگلیسی.',
-              prompt: 'برای امروز یک برنامه روزانه هوشمند با اولویت‌بندی کارهایم بساز.',
-            },
-            {
               title: 'تحقیق زنده وب و دانلود',
               icon: Globe,
               section: 'research' as NavigationSection,
-              desc: 'جستجوی زنده در وب همراه با لینک منبع، تحلیل صفحات وب و دانلود امن فایل‌ها.',
+              desc: 'جستجوی زنده در وب همراه با لینک منبع، تحلیل صفحات وب و دانلود امن فایل‌ها و ویدیو.',
               prompt: 'آخرین اخبار هوش مصنوعی و راندمان برنامه‌نویسی را در وب جستجو و خلاصه کن.',
             },
             {
-              title: 'کدنویسی، گیت و دیتابیس',
+              title: 'سازنده پروژه VS Code و دیتا',
               icon: Code2,
               section: 'workbench' as NavigationSection,
-              desc: 'ساخت اسکلت پروژه نرم‌افزاری، بررسی تاریخچه Git در پوشه متصل و ساخت/جستجوی جداول داده.',
-              prompt: 'یک پروژه نمونه Node.js TypeScript بساز یا وضعیت مخزن گیت پوشه‌ام را بررسی کن.',
+              desc: 'ساخت پروژه کامل React/Next/Node/Python با پوشه src و فایل‌های JSX/CSS/JS و جداول داده.',
+              prompt: 'یک پروژه کامل React (JSX و CSS) با ساختار استاندارد پوشه src طراحی کن.',
             },
             {
-              title: 'صوت جلسات، مالی و گاوصندوق',
-              icon: Wallet,
-              section: 'hub' as NavigationSection,
-              desc: 'تبدیل صوت جلسه به متن و وظیفه، ثبت درآمد و هزینه، خواندن صوتی پاسخ و گاوصندوق رمزنگاری‌شده AES-GCM.',
-              prompt: 'گزارش خلاصه مالی من و آخرین تاریخچه فعالیت‌ها را نمایش بده.',
+              title: 'سرعت اینترنت و سلامت باتری',
+              icon: Wifi,
+              section: 'network' as NavigationSection,
+              desc: 'تست واقعی سرعت دانلود، آپلود و پینگ وای‌فای و تحلیل سلامت و استهلاک باتری لپ‌تاپ.',
+              prompt: 'راهکارهای بهبود سرعت وای‌فای و افزایش طول عمر باتری لپ‌تاپ چیست؟',
             },
           ]
         : [
+            {
+              title: 'Tasks, Reminders & Daily Plan',
+              icon: CheckSquare,
+              section: 'tasks' as NavigationSection,
+              desc: 'Track action items, configure due reminders, and generate structured daily schedules.',
+              prompt: 'Review my open tasks and build a prioritized focus schedule for today.',
+            },
+            {
+              title: 'Office & PDF Studio',
+              icon: FileSpreadsheet,
+              section: 'office' as NavigationSection,
+              desc: 'Generate Word, Excel, PowerPoint, and PDF documents, or merge PDFs and convert files both ways.',
+              prompt: 'Help me outline a structured Excel budget sheet and matching PowerPoint deck.',
+            },
             {
               title: 'Computer & Files',
               icon: FolderOpen,
@@ -473,39 +808,25 @@ export function AssistantWorkspace({
               prompt: 'List my connected computer folders and summarize or organize my files.',
             },
             {
-              title: 'Gmail & Google Calendar',
-              icon: Mail,
-              section: 'emails' as NavigationSection,
-              desc: 'Read & search real Gmail inbox, summarize threads, save drafts, confirm-send replies, and sync Google Calendar.',
-              prompt: 'Check my unread Gmail messages, summarize them, and list upcoming Google Calendar events.',
-            },
-            {
-              title: 'Tasks, Reminders & Daily Plan',
-              icon: Calendar,
-              section: 'tasks' as NavigationSection,
-              desc: 'Create bilingual tasks, set one-time/recurring reminders, and generate prioritized daily time-blocked schedules.',
-              prompt: 'Review my open tasks and generate a prioritized daily plan for today.',
-            },
-            {
               title: 'Live Web Research & Downloads',
               icon: Globe,
               section: 'research' as NavigationSection,
-              desc: 'Search live websites with source citations, inspect public URLs, download permitted files, and open authorized links.',
+              desc: 'Search live websites with source citations, inspect public URLs, and download videos or permitted files.',
               prompt: 'Search the web for current TypeScript best practices and create a short summary report.',
             },
             {
-              title: 'Code, Git & Database Tables',
+              title: 'VS Code Project Builder & Data',
               icon: Code2,
               section: 'workbench' as NavigationSection,
-              desc: 'Scaffold multi-file Node/React/Python projects, inspect local Git metadata, and query structured database tables.',
-              prompt: 'Inspect the Git repository metadata in my connected folder or help me create a project table.',
+              desc: 'Generate complete React, Next.js, Vue, Node, or Python coding projects with full src/ directories and ZIP export.',
+              prompt: 'Design a React project folder structure with components, hooks, and styling.',
             },
             {
-              title: 'Meetings Audio, Finance & Vault',
-              icon: Wallet,
-              section: 'hub' as NavigationSection,
-              desc: 'Transcribe meeting audio into tasks, log expenses/income, analyze uploaded images/files in chat, and track audit logs.',
-              prompt: 'Show my financial summary across currencies and check recent activity history.',
+              title: 'Internet Speed & Battery Health',
+              icon: Wifi,
+              section: 'network' as NavigationSection,
+              desc: 'Run live Wi-Fi download/upload speed tests, domain latency checks, and battery wear diagnostics.',
+              prompt: 'Explain how to diagnose slow Wi-Fi latency and reduce laptop battery wear.',
             },
           ],
     [language]
@@ -514,22 +835,22 @@ export function AssistantWorkspace({
   const pluginsList = useMemo(
     () => [
       {
-        id: 'gmail',
-        name: language === 'fa' ? 'پلاگین جیمیل (Gmail)' : 'Gmail Connector',
-        connected: googleWorkspaceConnected && isOnline,
-        section: 'emails' as NavigationSection,
-        icon: Mail,
-        tools: 'check_emails · read_email_detail · create_email_draft · prepare_send_email',
-        prompt: language === 'fa' ? 'ایمیل‌های خوانده‌نشده من را بررسی کن.' : 'Check my unread Gmail messages.',
+        id: 'tasks-scheduler',
+        name: language === 'fa' ? 'مدیریت وظایف و یادآورها' : 'Tasks & Smart Scheduler',
+        connected: true,
+        section: 'tasks' as NavigationSection,
+        icon: CheckSquare,
+        tools: 'create_task · update_task_status · create_reminder · daily_planner',
+        prompt: language === 'fa' ? 'وظایف باز من را لیست کن.' : 'List my open tasks and priorities.',
       },
       {
-        id: 'calendar',
-        name: language === 'fa' ? 'پلاگین تقویم گوگل' : 'Google Calendar Sync',
-        connected: googleWorkspaceConnected && isOnline,
-        section: 'calendar' as NavigationSection,
-        icon: Calendar,
-        tools: 'list_google_calendar_events · create_calendar_event · list_calendar_events',
-        prompt: language === 'fa' ? 'رویدادهای تقویم گوگل من را نمایش بده.' : 'Show my upcoming Google Calendar events.',
+        id: 'office-studio',
+        name: language === 'fa' ? 'استودیوی Word / Excel / PPT / PDF' : 'Office & PDF Converter Studio',
+        connected: isOnline,
+        section: 'office' as NavigationSection,
+        icon: FileSpreadsheet,
+        tools: 'create_docx · create_xlsx · create_pptx · merge_pdf · convert_bidirectional',
+        prompt: language === 'fa' ? 'چگونه فایل PDF را به Word تبدیل کنم؟' : 'How do I merge PDFs or convert Excel to PDF?',
       },
       {
         id: 'computer-fs',
@@ -551,29 +872,47 @@ export function AssistantWorkspace({
       },
       {
         id: 'dev-tools',
-        name: language === 'fa' ? 'ابزار توسعه، گیت و دیتابیس' : 'Code, Git & Data Tables',
+        name: language === 'fa' ? 'سازنده پروژه VS Code و دیتا' : 'VS Code Project Builder & Data',
         connected: true,
         section: 'workbench' as NavigationSection,
         icon: Database,
-        tools: 'inspect_git_repository · scaffold_software_project · create/insert/query_data_table',
-        prompt: language === 'fa' ? 'جداول پایگاه‌داده من را نمایش بده.' : 'Query my existing structured database tables.',
+        tools: 'generate_coding_project · inspect_git_repository · create/insert/query_data_table',
+        prompt: language === 'fa' ? 'یک پروژه React آماده بساز.' : 'Generate a React JSX/CSS project structure.',
+      },
+      {
+        id: 'network-battery',
+        name: language === 'fa' ? 'ابزار شبکه و سلامت باتری' : 'Internet Speed & Battery Health',
+        connected: true,
+        section: 'battery' as NavigationSection,
+        icon: BatteryCharging,
+        tools: 'wifi_speed_test · dns_http_check · battery_telemetry · powercfg_wear_analyzer',
+        prompt: language === 'fa' ? 'سلامت باتری و سرعت وای‌فای را چگونه بررسی کنم؟' : 'How can I check Wi-Fi speed and battery wear health?',
+      },
+      {
+        id: 'vault-finance',
+        name: language === 'fa' ? 'گاوصندوق و مدیریت مالی' : 'Vault, Audio & Finance Hub',
+        connected: true,
+        section: 'hub' as NavigationSection,
+        icon: Wallet,
+        tools: 'meeting_audio_transcribe · finance_ledger · aes_gcm_vault',
+        prompt: language === 'fa' ? 'گزارش خلاصه مالی من را نمایش بده.' : 'Show my financial summary and recent activity.',
       },
       {
         id: 'system-clipboard-backup',
-        name: language === 'fa' ? 'سیستم، کلیپ‌بورد و پشتیبان‌گیری' : 'System, Clipboard & Backups',
+        name: language === 'fa' ? 'سیستم و وضعیت همگام‌سازی' : 'System Status & Backups',
         connected: true,
         section: 'settings' as NavigationSection,
         icon: Shield,
         tools: 'get_system_metrics · save/list_clipboard_entry · create_workspace_backup',
-        prompt: language === 'fa' ? 'وضعیت حافظه و پردازنده سیستم را بررسی کن.' : 'Check my system metrics and storage quota.',
+        prompt: language === 'fa' ? 'وضعیت سیستم را بررسی کن.' : 'Check my system readiness and storage status.',
       },
     ],
-    [language, googleWorkspaceConnected, isOnline, grantedMounts.length, geminiConfigured]
+    [language, isOnline, grantedMounts.length, geminiConfigured]
   );
 
   const renderHistorySidebarContent = () => (
-    <div className="h-full flex flex-col bg-white dark:bg-[#0D1B36]">
-      <div className="p-3 space-y-2 border-b border-blue-950/10 dark:border-blue-400/15">
+    <div className="h-full flex flex-col bg-white dark:bg-[#1E1E22]">
+      <div className="p-3 space-y-2 border-b border-blue-950/10 dark:border-zinc-800">
         <button
           type="button"
           onClick={() => {
@@ -581,7 +920,7 @@ export function AssistantWorkspace({
             setViewMode('chat');
             setMobileHistoryOpen(false);
           }}
-          className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 text-white hover:bg-[#0B1D42] dark:hover:bg-blue-500 transition-colors"
+          className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 text-white hover:bg-[#0B1D42] dark:hover:bg-zinc-500 transition-colors"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>{t.chat.newChat}</span>
@@ -596,11 +935,11 @@ export function AssistantWorkspace({
             }}
             className={`min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
               viewMode === 'explore'
-                ? 'bg-[#EAF0FA] dark:bg-[#162F61] text-[#0B1B3B] dark:text-white border-[#102A5C]/30 dark:border-blue-400/40 font-semibold'
-                : 'bg-[#F8FAFD] dark:bg-[#09142B] text-slate-700 dark:text-slate-300 border-blue-900/15 dark:border-blue-400/20 hover:bg-[#EAF0FA] dark:hover:bg-[#132852]'
+                ? 'bg-[#EAF0FA] dark:bg-[#323238] text-[#0B1B3B] dark:text-white border-[#102A5C]/30 dark:border-zinc-600 font-semibold'
+                : 'bg-[#F8FAFD] dark:bg-[#18181B] text-slate-700 dark:text-zinc-300 border-blue-900/15 dark:border-zinc-800 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B]'
             }`}
           >
-            <Compass className="h-3.5 w-3.5 text-[#102A5C] dark:text-blue-300" aria-hidden="true" />
+            <Compass className="h-3.5 w-3.5 text-[#102A5C] dark:text-zinc-300" aria-hidden="true" />
             <span className="truncate">{t.chat.explore}</span>
           </button>
           <button
@@ -611,18 +950,18 @@ export function AssistantWorkspace({
             }}
             className={`min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
               viewMode === 'plugins'
-                ? 'bg-[#EAF0FA] dark:bg-[#162F61] text-[#0B1B3B] dark:text-white border-[#102A5C]/30 dark:border-blue-400/40 font-semibold'
-                : 'bg-[#F8FAFD] dark:bg-[#09142B] text-slate-700 dark:text-slate-300 border-blue-900/15 dark:border-blue-400/20 hover:bg-[#EAF0FA] dark:hover:bg-[#132852]'
+                ? 'bg-[#EAF0FA] dark:bg-[#323238] text-[#0B1B3B] dark:text-white border-[#102A5C]/30 dark:border-zinc-600 font-semibold'
+                : 'bg-[#F8FAFD] dark:bg-[#18181B] text-slate-700 dark:text-zinc-300 border-blue-900/15 dark:border-zinc-800 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B]'
             }`}
           >
-            <Plug className="h-3.5 w-3.5 text-[#102A5C] dark:text-blue-300" aria-hidden="true" />
+            <Plug className="h-3.5 w-3.5 text-[#102A5C] dark:text-zinc-300" aria-hidden="true" />
             <span className="truncate">{t.chat.plugins}</span>
           </button>
         </div>
 
         <div className="relative">
           <Search
-            className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-2.5"
+            className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500 absolute top-1/2 -translate-y-1/2 start-2.5"
             aria-hidden="true"
           />
           <input
@@ -631,20 +970,20 @@ export function AssistantWorkspace({
             value={historySearch}
             onChange={(e) => setHistorySearch(e.target.value)}
             placeholder={t.chat.searchChatsPlaceholder}
-            className="w-full min-h-[34px] ps-8 pe-2.5 py-1 text-xs rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+            className="w-full min-h-[34px] ps-8 pe-2.5 py-1 text-xs rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
           />
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-2.5 space-y-4">
         {groupedHistory.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          <p className="px-2 py-6 text-center text-xs text-slate-500 dark:text-zinc-400">
             {t.chat.noMatchingChats}
           </p>
         ) : (
           groupedHistory.map((group) => (
             <div key={group.key} className="space-y-1">
-              <p className="px-2 pt-1 text-[11px] font-semibold text-[#1E3A8A]/70 dark:text-blue-300/75">
+              <p className="px-2 pt-1 text-[11px] font-semibold text-[#1E3A8A]/70 dark:text-zinc-400">
                 {group.label}
               </p>
               <ul className="space-y-0.5">
@@ -662,20 +1001,20 @@ export function AssistantWorkspace({
                         }}
                         className={`flex-1 min-w-0 min-h-[36px] flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg text-start transition-colors border ${
                           selected
-                            ? 'bg-[#EAF0FA] dark:bg-[#162F61] text-[#0B1B3B] dark:text-white font-semibold border-[#102A5C]/25 dark:border-blue-400/35'
-                            : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-[#F8FAFD] dark:hover:bg-[#132852]/70 hover:text-[#0B1B3B] dark:hover:text-white'
+                            ? 'bg-[#EAF0FA] dark:bg-[#323238] text-[#0B1B3B] dark:text-white font-semibold border-[#102A5C]/25 dark:border-zinc-600'
+                            : 'text-slate-700 dark:text-zinc-300 border-transparent hover:bg-[#F8FAFD] dark:hover:bg-[#27272B]/70 hover:text-[#0B1B3B] dark:hover:text-white'
                         }`}
                       >
                         <MessageSquare
                           className={`h-3.5 w-3.5 shrink-0 ${
-                            selected ? 'text-[#102A5C] dark:text-blue-300' : 'text-slate-400 dark:text-slate-500'
+                            selected ? 'text-[#102A5C] dark:text-zinc-300' : 'text-slate-400 dark:text-zinc-500'
                           }`}
                           aria-hidden="true"
                         />
                         <span dir="auto" className="truncate flex-1">
                           {conv.title}
                         </span>
-                        <span className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
+                        <span className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-zinc-500 shrink-0">
                           {formatNumber(conv.messages.length)}
                         </span>
                       </button>
@@ -684,7 +1023,7 @@ export function AssistantWorkspace({
                         onClick={() => onDeleteConversation(conv.id)}
                         aria-label={t.chat.deleteChat}
                         title={t.chat.deleteChat}
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded text-slate-400 dark:text-slate-500 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60 transition-opacity shrink-0"
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded text-slate-400 dark:text-zinc-500 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60 transition-opacity shrink-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -700,9 +1039,9 @@ export function AssistantWorkspace({
   );
 
   return (
-    <div className="h-full flex bg-[#F8FAFD] dark:bg-[#071126] relative overflow-hidden">
+    <div className="h-full flex bg-[#F8FAFD] dark:bg-[#18181B] relative overflow-hidden">
       {historyOpen ? (
-        <aside className="hidden md:flex w-[256px] shrink-0 border-e border-blue-950/12 dark:border-blue-400/15 h-full flex-col">
+        <aside className="hidden md:flex w-[256px] shrink-0 border-e border-blue-950/12 dark:border-zinc-800 h-full flex-col">
           {renderHistorySidebarContent()}
         </aside>
       ) : null}
@@ -714,15 +1053,15 @@ export function AssistantWorkspace({
             onClick={() => setMobileHistoryOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-50 w-[264px] max-w-[82vw] h-full bg-white dark:bg-[#0D1B36] border-e border-blue-950/15 dark:border-blue-400/20 flex flex-col">
-            <div className="px-3 py-2.5 border-b border-blue-950/10 dark:border-blue-400/15 flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#0B1B3B] dark:text-slate-100">
+          <aside className="relative z-50 w-[264px] max-w-[82vw] h-full bg-white dark:bg-[#1E1E22] border-e border-blue-950/15 dark:border-zinc-800 flex flex-col">
+            <div className="px-3 py-2.5 border-b border-blue-950/10 dark:border-zinc-800 flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#0B1B3B] dark:text-zinc-100">
                 {t.chat.toggleHistory}
               </span>
               <button
                 type="button"
                 onClick={() => setMobileHistoryOpen(false)}
-                className="p-1 text-slate-500 dark:text-slate-400 hover:text-[#0B1B3B] dark:hover:text-white"
+                className="p-1 text-slate-500 dark:text-zinc-400 hover:text-[#0B1B3B] dark:hover:text-white"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -733,14 +1072,14 @@ export function AssistantWorkspace({
       ) : null}
 
       <div className="flex-1 min-w-0 flex flex-col h-full">
-        <div className="shrink-0 border-b border-blue-950/10 dark:border-blue-400/15 bg-white dark:bg-[#0D1B36] px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="shrink-0 border-b border-blue-950/10 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setHistoryOpen((prev) => !prev)}
               aria-label={t.chat.toggleHistory}
               title={t.chat.toggleHistory}
-              className="hidden md:inline-flex min-h-[30px] items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/15 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#09142B] hover:bg-[#EAF0FA] dark:hover:bg-[#132852] text-[#102A5C] dark:text-blue-300 font-medium"
+              className="hidden md:inline-flex min-h-[30px] items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] text-[#102A5C] dark:text-zinc-300 font-medium"
             >
               {historyOpen ? (
                 <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
@@ -753,23 +1092,23 @@ export function AssistantWorkspace({
             <button
               type="button"
               onClick={() => setMobileHistoryOpen(true)}
-              className="md:hidden inline-flex min-h-[30px] items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/15 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#09142B] text-[#102A5C] dark:text-blue-300 font-medium"
+              className="md:hidden inline-flex min-h-[30px] items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] text-[#102A5C] dark:text-zinc-300 font-medium"
             >
               <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t.chat.toggleHistory}</span>
             </button>
 
-            <div className="hidden sm:flex items-center gap-1.5 text-slate-600 dark:text-slate-300 border-s border-blue-900/15 dark:border-blue-400/20 ps-2">
-              <FolderOpen className="h-3.5 w-3.5 text-[#102A5C] dark:text-blue-300 shrink-0" aria-hidden="true" />
-              <span className="font-medium text-[#0B1B3B] dark:text-slate-100 whitespace-nowrap">
+            <div className="hidden sm:flex items-center gap-1.5 text-slate-600 dark:text-zinc-300 border-s border-blue-900/15 dark:border-zinc-800 ps-2">
+              <FolderOpen className="h-3.5 w-3.5 text-[#102A5C] dark:text-zinc-300 shrink-0" aria-hidden="true" />
+              <span className="font-medium text-[#0B1B3B] dark:text-zinc-100 whitespace-nowrap">
                 {t.chat.computerFoldersLabel}
               </span>
               {grantedMounts.length > 0 ? (
-                <span className="text-[#102A5C] dark:text-blue-300 font-medium truncate max-w-[160px]">
+                <span className="text-[#102A5C] dark:text-zinc-300 font-medium truncate max-w-[160px]">
                   {grantedMounts.map((m) => m.name).join(' · ')}
                 </span>
               ) : (
-                <span className="text-slate-500 dark:text-slate-400">{t.chat.noFoldersQuick}</span>
+                <span className="text-slate-500 dark:text-zinc-400">{t.chat.noFoldersQuick}</span>
               )}
               {promptMounts.map((mount) => (
                 <button
@@ -792,7 +1131,7 @@ export function AssistantWorkspace({
               <button
                 type="button"
                 onClick={() => setViewMode('chat')}
-                className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#102A5C] dark:bg-blue-600 text-white font-medium"
+                className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#102A5C] dark:bg-zinc-600 text-white font-medium"
               >
                 <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.chat.backToChat}</span>
@@ -802,7 +1141,7 @@ export function AssistantWorkspace({
               <button
                 type="button"
                 onClick={() => void onConnectFolder()}
-                className="min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/20 dark:border-blue-400/25 bg-[#EFF4FB] dark:bg-[#132852] hover:bg-[#E1EAF8] dark:hover:bg-[#1A3568] text-[#102A5C] dark:text-blue-200 font-medium whitespace-nowrap transition-colors"
+                className="min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/20 dark:border-zinc-700 bg-[#EFF4FB] dark:bg-[#27272B] hover:bg-[#E1EAF8] dark:hover:bg-[#323238] text-[#102A5C] dark:text-zinc-200 font-medium whitespace-nowrap transition-colors"
               >
                 <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.chat.connectFolderQuick}</span>
@@ -819,7 +1158,7 @@ export function AssistantWorkspace({
                   type="button"
                   disabled={!isOnline}
                   onClick={() => void handleConnectWorkspace()}
-                  className="min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#09142B] hover:bg-[#EAF0FA] dark:hover:bg-[#132852] text-[#102A5C] dark:text-blue-200 disabled:opacity-50 font-medium whitespace-nowrap transition-colors"
+                  className="min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#18181B] hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 disabled:opacity-50 font-medium whitespace-nowrap transition-colors"
                 >
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.auth.connectWorkspaceQuick}</span>
@@ -872,10 +1211,10 @@ export function AssistantWorkspace({
             {viewMode === 'explore' ? (
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <h2 className="font-display text-2xl font-semibold text-[#0B1B3B] dark:text-slate-100">
+                  <h2 className="font-display text-2xl font-semibold text-[#0B1B3B] dark:text-zinc-100">
                     {t.chat.exploreTitle}
                   </h2>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
                     {t.chat.exploreSubtitle}
                   </p>
                 </div>
@@ -885,24 +1224,24 @@ export function AssistantWorkspace({
                     return (
                       <div
                         key={item.title}
-                        className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] flex flex-col justify-between gap-4"
+                        className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] flex flex-col justify-between gap-4"
                       >
                         <div className="space-y-2">
-                          <div className="flex items-center gap-2 text-[#102A5C] dark:text-blue-300">
+                          <div className="flex items-center gap-2 text-[#102A5C] dark:text-zinc-300">
                             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <h3 className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+                            <h3 className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
                               {item.title}
                             </h3>
                           </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
                             {item.desc}
                           </p>
                         </div>
-                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-blue-900/10 dark:border-blue-400/15">
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-blue-900/10 dark:border-zinc-800">
                           <button
                             type="button"
                             onClick={() => launchPrompt(item.prompt)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#102A5C] dark:text-blue-300 hover:underline"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#102A5C] dark:text-zinc-300 hover:underline"
                           >
                             <span>{t.chat.tryPrompt}</span>
                             <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
@@ -910,7 +1249,7 @@ export function AssistantWorkspace({
                           <button
                             type="button"
                             onClick={() => onNavigateSection(item.section)}
-                            className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#0B1B3B] dark:hover:text-white"
+                            className="text-xs text-slate-500 dark:text-zinc-400 hover:text-[#0B1B3B] dark:hover:text-white"
                           >
                             {t.chat.openModule}
                           </button>
@@ -923,14 +1262,14 @@ export function AssistantWorkspace({
             ) : viewMode === 'plugins' ? (
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <h2 className="font-display text-2xl font-semibold text-[#0B1B3B] dark:text-slate-100">
+                  <h2 className="font-display text-2xl font-semibold text-[#0B1B3B] dark:text-zinc-100">
                     {t.chat.pluginsTitle}
                   </h2>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
                     {t.chat.pluginsSubtitle}
                   </p>
                 </div>
-                <ul className="divide-y divide-blue-950/10 dark:divide-blue-400/15 border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl overflow-hidden">
+                <ul className="divide-y divide-blue-950/10 dark:divide-zinc-800 border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl overflow-hidden">
                   {pluginsList.map((plugin) => {
                     const Icon = plugin.icon;
                     return (
@@ -940,19 +1279,19 @@ export function AssistantWorkspace({
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <Icon className="h-4 w-4 text-[#102A5C] dark:text-blue-300 shrink-0" aria-hidden="true" />
-                            <p className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+                            <Icon className="h-4 w-4 text-[#102A5C] dark:text-zinc-300 shrink-0" aria-hidden="true" />
+                            <p className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
                               {plugin.name}
                             </p>
                             <span
                               className={`text-[11px] font-medium ${
-                                plugin.connected ? 'text-[#102A5C] dark:text-blue-300' : 'text-amber-800 dark:text-amber-300'
+                                plugin.connected ? 'text-[#102A5C] dark:text-zinc-300' : 'text-amber-800 dark:text-amber-300'
                               }`}
                             >
                               · {plugin.connected ? t.chat.pluginActive : t.chat.pluginNeedsConnect}
                             </span>
                           </div>
-                          <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
+                          <p className="text-xs font-mono text-slate-500 dark:text-zinc-400 truncate">
                             {plugin.tools}
                           </p>
                         </div>
@@ -960,14 +1299,14 @@ export function AssistantWorkspace({
                           <button
                             type="button"
                             onClick={() => launchPrompt(plugin.prompt)}
-                            className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-lg bg-[#EAF0FA] dark:bg-[#132852] text-[#102A5C] dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-[#1A3568]"
+                            className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-lg bg-[#EAF0FA] dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 hover:bg-blue-100 dark:hover:bg-[#323238]"
                           >
                             {t.chat.tryPrompt}
                           </button>
                           <button
                             type="button"
                             onClick={() => onNavigateSection(plugin.section)}
-                            className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-blue-400/20 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132852]"
+                            className="min-h-[34px] px-3 py-1 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B]"
                           >
                             {t.chat.openModule}
                           </button>
@@ -980,7 +1319,7 @@ export function AssistantWorkspace({
             ) : messages.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center py-8">
                 <div className="w-full space-y-6">
-                  <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#0B1B3B] dark:text-slate-100 text-center text-balance">
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#0B1B3B] dark:text-zinc-100 text-center text-balance">
                     {t.chat.emptyPromptTitle}
                   </h2>
 
@@ -990,13 +1329,13 @@ export function AssistantWorkspace({
                         {attachments.map((att, idx) => (
                           <div
                             key={`${att.name}-${idx}`}
-                            className="inline-flex items-center gap-2 px-2 py-1 rounded-md border border-blue-900/20 dark:border-blue-400/25 bg-[#EFF4FB] dark:bg-[#132852] text-xs text-[#0B1B3B] dark:text-slate-100"
+                            className="inline-flex items-center gap-2 px-2 py-1 rounded-md border border-blue-900/20 dark:border-zinc-700 bg-[#EFF4FB] dark:bg-[#27272B] text-xs text-[#0B1B3B] dark:text-zinc-100"
                           >
                             {att.kind === 'image' && att.base64Data ? (
                               <img
                                 src={`data:${att.mimeType};base64,${att.base64Data}`}
                                 alt={att.name}
-                                className="h-7 w-7 rounded object-cover border border-blue-900/15 dark:border-blue-400/25 shrink-0"
+                                className="h-7 w-7 rounded object-cover border border-blue-900/15 dark:border-zinc-700 shrink-0"
                               />
                             ) : null}
                             <span className="font-mono truncate max-w-[180px]">
@@ -1008,7 +1347,7 @@ export function AssistantWorkspace({
                                 setAttachments((prev) => prev.filter((_, i) => i !== idx))
                               }
                               aria-label={t.chat.removeAttachment}
-                              className="text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300"
+                              className="text-slate-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-300"
                             >
                               <X className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -1025,7 +1364,7 @@ export function AssistantWorkspace({
                       className="sr-only"
                     />
 
-                    <div className="flex items-end gap-2 p-2.5 rounded-2xl border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] shadow-xs focus-within:border-[#102A5C] dark:focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-[#102A5C]/15 dark:focus-within:ring-blue-400/20 transition-colors duration-150">
+                    <div className="flex items-end gap-2 p-2.5 rounded-2xl border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] shadow-xs focus-within:border-[#102A5C] dark:focus-within:border-zinc-500 focus-within:ring-2 focus-within:ring-[#102A5C]/15 dark:focus-within:ring-zinc-400/20 transition-colors duration-150">
                       <label htmlFor="assistant-composer-empty" className="sr-only">
                         {t.chat.composerLabel}
                       </label>
@@ -1044,7 +1383,7 @@ export function AssistantWorkspace({
                             : t.chat.composerPlaceholderOffline
                         }
                         disabled={isSending}
-                        className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none disabled:opacity-60 max-h-[180px]"
+                        className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none disabled:opacity-60 max-h-[180px]"
                       />
 
                       <button
@@ -1053,7 +1392,7 @@ export function AssistantWorkspace({
                         disabled={isSending || !isOnline}
                         aria-label={t.chat.attachFileOrImage}
                         title={t.chat.attachFileOrImage}
-                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#102A5C] dark:text-blue-300 hover:bg-[#EAF0FA] dark:hover:bg-[#132852] disabled:opacity-40 transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C]"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#102A5C] dark:text-zinc-300 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] disabled:opacity-40 transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C]"
                       >
                         <Paperclip className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1070,7 +1409,7 @@ export function AssistantWorkspace({
                           className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] ${
                             isListening
                               ? 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-500/45 text-red-700 dark:text-red-300'
-                              : 'bg-[#F8FAFD] dark:bg-[#09142B] border-blue-900/20 dark:border-blue-400/25 text-[#102A5C] dark:text-blue-300 hover:bg-[#EAF0FA] dark:hover:bg-[#132852] disabled:opacity-40'
+                              : 'bg-[#F8FAFD] dark:bg-[#18181B] border-blue-900/20 dark:border-zinc-700 text-[#102A5C] dark:text-zinc-300 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] disabled:opacity-40'
                           }`}
                         >
                           {isTranscribing ? (
@@ -1087,7 +1426,7 @@ export function AssistantWorkspace({
                         type="submit"
                         disabled={(!draft.trim() && attachments.length === 0) || isSending}
                         aria-label={t.chat.send}
-                        className="min-h-[44px] min-w-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-sm font-medium transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] focus-visible:ring-offset-2"
+                        className="min-h-[44px] min-w-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 text-white text-sm font-medium transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] focus-visible:ring-offset-2"
                       >
                         {isSending ? (
                           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1098,10 +1437,10 @@ export function AssistantWorkspace({
                       </button>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1 min-h-[18px]">
+                    <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400 px-1 min-h-[18px]">
                       <span>{t.chat.composerHint}</span>
                       {isListening || isTranscribing ? (
-                        <span className="text-[#102A5C] dark:text-blue-300 font-medium">
+                        <span className="text-[#102A5C] dark:text-zinc-300 font-medium">
                           {isTranscribing ? t.chat.voiceTranscribing : t.chat.voiceListening}
                         </span>
                       ) : null}
@@ -1123,15 +1462,15 @@ export function AssistantWorkspace({
                       dir={msgDir}
                       className={`p-5 rounded-xl border ${
                         isUser
-                          ? 'bg-[#EAF0FA] dark:bg-[#132852] border-blue-900/15 dark:border-blue-400/25'
-                          : 'bg-white dark:bg-[#0D1B36] border-blue-950/10 dark:border-blue-400/20'
+                          ? 'bg-[#EAF0FA] dark:bg-[#27272B] border-blue-900/15 dark:border-zinc-700'
+                          : 'bg-white dark:bg-[#1E1E22] border-blue-950/10 dark:border-zinc-800'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-4 mb-2">
-                        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
                           <span
                             className={`font-semibold ${
-                              isUser ? 'text-[#0B1B3B] dark:text-white' : 'text-[#102A5C] dark:text-blue-300'
+                              isUser ? 'text-[#0B1B3B] dark:text-white' : 'text-[#102A5C] dark:text-zinc-300'
                             }`}
                           >
                             {isUser ? t.chat.you : t.chat.assistantName}
@@ -1139,43 +1478,69 @@ export function AssistantWorkspace({
                           {message.model ? (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="font-mono text-slate-500 dark:text-slate-400">{message.model}</span>
+                              <span className="font-mono text-slate-500 dark:text-zinc-400">{message.model}</span>
                             </>
                           ) : null}
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          {!isUser && isOnline && message.content.trim() ? (
-                            <button
-                              type="button"
-                              onClick={() => void handleSpeakMessage(message)}
-                              disabled={isLoadingAudio}
-                              aria-label={isSpeaking ? t.chat.stopSpeaking : t.chat.speakReply}
-                              title={isSpeaking ? t.chat.stopSpeaking : t.chat.speakReply}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-900/15 dark:border-blue-400/20 bg-[#F8FAFD] dark:bg-[#09142B] hover:bg-[#EAF0FA] dark:hover:bg-[#132852] text-xs font-medium text-[#102A5C] dark:text-blue-300 disabled:opacity-50"
-                            >
-                              {isLoadingAudio ? (
-                                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                              ) : isSpeaking ? (
-                                <Square className="h-3 w-3" aria-hidden="true" />
-                              ) : (
-                                <Volume2 className="h-3 w-3" aria-hidden="true" />
-                              )}
-                              <span>{isSpeaking ? t.chat.stopSpeaking : t.chat.speakReply}</span>
-                            </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {!isUser && message.content.trim() ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyMarkdown(message)}
+                                aria-label={language === 'fa' ? 'کپی مارک‌داون' : 'Copy Markdown'}
+                                title={language === 'fa' ? 'کپی متن' : 'Copy'}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] text-xs font-medium text-[#102A5C] dark:text-zinc-300"
+                              >
+                                {copiedMessageId === message.id ? (
+                                  <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="h-3 w-3" aria-hidden="true" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSpeakMessage(message)}
+                                aria-label={isSpeaking || isLoadingAudio ? t.chat.stopSpeaking : t.chat.speakReply}
+                                title={isSpeaking || isLoadingAudio ? t.chat.stopSpeaking : t.chat.speakReply}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-900/15 dark:border-zinc-800 bg-[#F8FAFD] dark:bg-[#18181B] hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] text-xs font-medium text-[#102A5C] dark:text-zinc-300"
+                              >
+                                {isLoadingAudio ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                ) : isSpeaking ? (
+                                  <Square className="h-3 w-3" aria-hidden="true" />
+                                ) : (
+                                  <Volume2 className="h-3 w-3" aria-hidden="true" />
+                                )}
+                                <span>{isSpeaking || isLoadingAudio ? t.chat.stopSpeaking : t.chat.speakReply}</span>
+                              </button>
+                            </>
                           ) : null}
                           <time
                             dateTime={message.createdAt}
-                            className="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500"
+                            className="font-mono tabular-nums text-xs text-slate-400 dark:text-zinc-500"
                           >
                             {formatTime(message.createdAt)}
                           </time>
                         </div>
                       </div>
 
-                      <div className="text-[15px] leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words text-start">
-                        {message.content}
-                      </div>
+                      {isUser ? (
+                        <div className="text-[15px] leading-relaxed text-slate-800 dark:text-zinc-200 whitespace-pre-wrap break-words text-start">
+                          {message.content}
+                        </div>
+                      ) : (
+                        <MarkdownMessage
+                          content={message.content}
+                          language={message.language ?? language}
+                          onSubmitQuestionnaire={(answers) => {
+                            if (!isSending) {
+                              void onSendMessage(answers);
+                            }
+                          }}
+                        />
+                      )}
 
                       {message.attachmentPreviews && message.attachmentPreviews.length > 0 ? (
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -1184,20 +1549,20 @@ export function AssistantWorkspace({
                               key={`${preview.name}-${idx}`}
                               src={preview.dataUrl}
                               alt={preview.name}
-                              className="max-h-52 max-w-full rounded-lg border border-blue-900/15 dark:border-blue-400/25 object-contain bg-white dark:bg-[#09142B]"
+                              className="max-h-52 max-w-full rounded-lg border border-blue-900/15 dark:border-zinc-700 object-contain bg-white dark:bg-[#18181B]"
                             />
                           ))}
                         </div>
                       ) : null}
 
                       {message.attachmentNames && message.attachmentNames.length > 0 ? (
-                        <p className="mt-2 pt-2 border-t border-blue-900/10 dark:border-blue-400/15 text-xs font-mono text-slate-600 dark:text-slate-300">
+                        <p className="mt-2 pt-2 border-t border-blue-900/10 dark:border-zinc-800 text-xs font-mono text-slate-600 dark:text-zinc-300">
                           {t.chat.attachmentsLabel} {message.attachmentNames.join(', ')}
                         </p>
                       ) : null}
 
                       {message.toolActions && message.toolActions.length > 0 ? (
-                        <p className="mt-3 pt-2 border-t border-blue-950/10 dark:border-blue-400/15 text-xs text-[#1E3A8A]/80 dark:text-blue-300/80 font-mono">
+                        <p className="mt-3 pt-2 border-t border-blue-950/10 dark:border-zinc-800 text-xs text-[#1E3A8A]/80 dark:text-zinc-400 font-mono">
                           {t.chat.toolExecutedPrefix} {message.toolActions.join(', ')}
                         </p>
                       ) : null}
@@ -1214,15 +1579,15 @@ export function AssistantWorkspace({
                       m.role === 'assistant' &&
                       /not connected|متصل نشده|Connect Gmail/i.test(m.content)
                   )) ? (
-                  <div className="p-4 rounded-xl border border-blue-900/20 dark:border-blue-400/25 bg-[#EAF0FA] dark:bg-[#132852] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5 text-xs text-[#0B1B3B] dark:text-slate-100">
-                      <Mail className="h-4 w-4 text-[#102A5C] dark:text-blue-300 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="p-4 rounded-xl border border-blue-900/20 dark:border-zinc-700 bg-[#EAF0FA] dark:bg-[#27272B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 text-xs text-[#0B1B3B] dark:text-zinc-100">
+                      <Mail className="h-4 w-4 text-[#102A5C] dark:text-zinc-300 shrink-0 mt-0.5" aria-hidden="true" />
                       <p className="leading-relaxed">{t.auth.workspaceNeedsRefresh}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleConnectWorkspace()}
-                      className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white shrink-0 whitespace-nowrap"
+                      className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white shrink-0 whitespace-nowrap"
                     >
                       <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t.auth.connectWorkspaceQuick}</span>
@@ -1231,8 +1596,8 @@ export function AssistantWorkspace({
                 ) : null}
 
                 {isSending ? (
-                  <div className="p-4 rounded-xl bg-white dark:bg-[#0D1B36] border border-blue-950/10 dark:border-blue-400/20 flex items-center gap-2.5 text-sm text-[#102A5C] dark:text-blue-300">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#102A5C] dark:text-blue-300" aria-hidden="true" />
+                  <div className="p-4 rounded-xl bg-white dark:bg-[#1E1E22] border border-blue-950/10 dark:border-zinc-800 flex items-center gap-2.5 text-sm text-[#102A5C] dark:text-zinc-300">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#102A5C] dark:text-zinc-300" aria-hidden="true" />
                     <span>{sendingStatusText || t.chat.thinking}</span>
                   </div>
                 ) : null}
@@ -1262,17 +1627,29 @@ export function AssistantWorkspace({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearError();
-                    clearVoiceError();
-                    setLocalError(null);
-                  }}
-                  className="min-h-[32px] px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
-                >
-                  {t.chat.dismiss}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {errorMessage && /Refresh the page/i.test(errorMessage) ? (
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-red-100 dark:bg-red-900/60 text-red-900 dark:text-red-100 hover:bg-red-200 dark:hover:bg-red-800/70 rounded-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <span>{language === 'fa' ? 'بارگذاری مجدد' : 'Reload'}</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearError();
+                      clearVoiceError();
+                      setLocalError(null);
+                    }}
+                    className="min-h-[32px] px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                  >
+                    {t.chat.dismiss}
+                  </button>
+                </div>
               </div>
             ) : null}
 
@@ -1281,20 +1658,20 @@ export function AssistantWorkspace({
         </div>
 
         {viewMode !== 'chat' || messages.length > 0 ? (
-          <div className="shrink-0 border-t border-blue-950/12 dark:border-blue-400/15 bg-white dark:bg-[#0D1B36] px-4 lg:px-8 py-4">
+          <div className="shrink-0 border-t border-blue-950/12 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] px-4 lg:px-8 py-4">
             <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
               {attachments.length > 0 ? (
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   {attachments.map((att, idx) => (
                     <div
                       key={`${att.name}-${idx}`}
-                      className="inline-flex items-center gap-2 px-2 py-1 rounded-md border border-blue-900/20 dark:border-blue-400/25 bg-[#EFF4FB] dark:bg-[#132852] text-xs text-[#0B1B3B] dark:text-slate-100"
+                      className="inline-flex items-center gap-2 px-2 py-1 rounded-md border border-blue-900/20 dark:border-zinc-700 bg-[#EFF4FB] dark:bg-[#27272B] text-xs text-[#0B1B3B] dark:text-zinc-100"
                     >
                       {att.kind === 'image' && att.base64Data ? (
                         <img
                           src={`data:${att.mimeType};base64,${att.base64Data}`}
                           alt={att.name}
-                          className="h-7 w-7 rounded object-cover border border-blue-900/15 dark:border-blue-400/25 shrink-0"
+                          className="h-7 w-7 rounded object-cover border border-blue-900/15 dark:border-zinc-700 shrink-0"
                         />
                       ) : null}
                       <span className="font-mono truncate max-w-[180px]">{att.name}</span>
@@ -1304,7 +1681,7 @@ export function AssistantWorkspace({
                           setAttachments((prev) => prev.filter((_, i) => i !== idx))
                         }
                         aria-label={t.chat.removeAttachment}
-                        className="text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300"
+                        className="text-slate-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-300"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1321,7 +1698,7 @@ export function AssistantWorkspace({
                 className="sr-only"
               />
 
-              <div className="flex items-end gap-2 p-2 rounded-xl border border-blue-900/25 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] focus-within:bg-white dark:focus-within:bg-[#0B1834] focus-within:border-[#102A5C] dark:focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-[#102A5C]/15 dark:focus-within:ring-blue-400/20 transition-colors duration-150">
+              <div className="flex items-end gap-2 p-2 rounded-xl border border-blue-900/25 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] focus-within:bg-white dark:focus-within:bg-[#242429] focus-within:border-[#102A5C] dark:focus-within:border-zinc-500 focus-within:ring-2 focus-within:ring-[#102A5C]/15 dark:focus-within:ring-zinc-400/20 transition-colors duration-150">
                 <label htmlFor="assistant-composer" className="sr-only">
                   {t.chat.composerLabel}
                 </label>
@@ -1338,7 +1715,7 @@ export function AssistantWorkspace({
                     isOnline ? t.chat.composerPlaceholder : t.chat.composerPlaceholderOffline
                   }
                   disabled={isSending}
-                  className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none disabled:opacity-60 max-h-[180px]"
+                  className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none disabled:opacity-60 max-h-[180px]"
                 />
 
                 <button
@@ -1347,7 +1724,7 @@ export function AssistantWorkspace({
                   disabled={isSending || !isOnline}
                   aria-label={t.chat.attachFileOrImage}
                   title={t.chat.attachFileOrImage}
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-300 hover:bg-[#EAF0FA] dark:hover:bg-[#132852] disabled:opacity-40 transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C]"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-300 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] disabled:opacity-40 transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C]"
                 >
                   <Paperclip className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1362,7 +1739,7 @@ export function AssistantWorkspace({
                     className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] ${
                       isListening
                         ? 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-500/45 text-red-700 dark:text-red-300'
-                        : 'bg-white dark:bg-[#0D1B36] border-blue-900/20 dark:border-blue-400/25 text-[#102A5C] dark:text-blue-300 hover:bg-[#EAF0FA] dark:hover:bg-[#132852] disabled:opacity-40'
+                        : 'bg-white dark:bg-[#1E1E22] border-blue-900/20 dark:border-zinc-700 text-[#102A5C] dark:text-zinc-300 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] disabled:opacity-40'
                     }`}
                   >
                     {isTranscribing ? (
@@ -1379,7 +1756,7 @@ export function AssistantWorkspace({
                   type="submit"
                   disabled={(!draft.trim() && attachments.length === 0) || isSending}
                   aria-label={t.chat.send}
-                  className="min-h-[44px] min-w-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-sm font-medium transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] focus-visible:ring-offset-2"
+                  className="min-h-[44px] min-w-[44px] px-3.5 py-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 text-white text-sm font-medium transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] focus-visible:ring-offset-2"
                 >
                   {isSending ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1389,10 +1766,10 @@ export function AssistantWorkspace({
                   <span className="hidden sm:inline">{t.chat.send}</span>
                 </button>
               </div>
-              <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1 min-h-[18px]">
+              <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400 px-1 min-h-[18px]">
                 <span>{t.chat.composerHint}</span>
                 {isListening || isTranscribing ? (
-                  <span className="text-[#102A5C] dark:text-blue-300 font-medium">
+                  <span className="text-[#102A5C] dark:text-zinc-300 font-medium">
                     {isTranscribing ? t.chat.voiceTranscribing : t.chat.voiceListening}
                   </span>
                 ) : null}

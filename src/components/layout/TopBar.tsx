@@ -32,13 +32,13 @@ export function TopBar({
   const sectionLabel = t.nav[activeSection];
 
   return (
-    <header className="h-14 shrink-0 bg-white dark:bg-[#0B1730] border-b border-blue-950/12 dark:border-blue-400/15 px-4 lg:px-8 flex items-center justify-between gap-4">
+    <header className="h-14 shrink-0 bg-white dark:bg-[#1E1E22] border-b border-blue-950/12 dark:border-zinc-800 px-4 lg:px-8 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label={t.nav.openMenu}
-          className="lg:hidden min-h-[40px] min-w-[40px] -ms-2 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#0B1B3B] dark:hover:text-white hover:bg-[#EEF3FA] dark:hover:bg-[#13254A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-blue-400"
+          className="lg:hidden min-h-[40px] min-w-[40px] -ms-2 flex items-center justify-center rounded-lg text-slate-600 dark:text-zinc-300 hover:text-[#0B1B3B] dark:hover:text-white hover:bg-[#EEF3FA] dark:hover:bg-[#27272B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-zinc-400"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -47,17 +47,17 @@ export function TopBar({
           <span className="hidden sm:inline-flex items-center shrink-0">
             <NeuronMindWordmark tone="light-surface" size="sm" text={t.brandName} />
           </span>
-          <span className="hidden sm:inline text-slate-300 dark:text-slate-600" aria-hidden="true">
+          <span className="hidden sm:inline text-slate-300 dark:text-zinc-500" aria-hidden="true">
             /
           </span>
-          <h1 className="font-display font-semibold text-base text-[#0B1B3B] dark:text-slate-100 truncate">
+          <h1 className="font-display font-semibold text-base text-[#0B1B3B] dark:text-zinc-100 truncate">
             {sectionLabel}
           </h1>
         </div>
       </div>
 
       <div className="flex items-center gap-3 shrink-0">
-        <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+        <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400 whitespace-nowrap">
           {isOnline ? (
             <Wifi className="h-3.5 w-3.5 text-green-700 dark:text-emerald-400" aria-hidden="true" />
           ) : (
@@ -66,7 +66,7 @@ export function TopBar({
           <span
             className={
               isOnline
-                ? 'text-slate-600 dark:text-slate-300'
+                ? 'text-slate-600 dark:text-zinc-300'
                 : 'text-amber-800 dark:text-amber-300 font-medium'
             }
           >
@@ -79,7 +79,7 @@ export function TopBar({
                 type="button"
                 onClick={onSyncNow}
                 disabled={!isOnline || isSyncing}
-                className="font-medium text-[#102A5C] dark:text-blue-300 hover:underline disabled:opacity-50 tabular-nums"
+                className="font-medium text-[#102A5C] dark:text-zinc-300 hover:underline disabled:opacity-50 tabular-nums"
               >
                 {isSyncing
                   ? t.topbar.syncing
@@ -93,7 +93,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onNewConversation}
-            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] hover:bg-[#0B1D42] dark:bg-blue-600 dark:hover:bg-blue-500 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-blue-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0B1730]"
+            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] hover:bg-[#0B1D42] dark:bg-zinc-600 dark:hover:bg-zinc-500 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-zinc-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1E1E22]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>{t.topbar.newThread}</span>
@@ -103,7 +103,7 @@ export function TopBar({
             type="button"
             onClick={onRefreshOverview}
             disabled={isRefreshing}
-            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#102A5C] dark:text-blue-200 bg-[#F3F6FB] dark:bg-[#13254A] border border-blue-900/15 dark:border-blue-400/20 hover:bg-[#E7EEF8] dark:hover:bg-[#1B3363] disabled:opacity-60 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-blue-400"
+            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#102A5C] dark:text-zinc-200 bg-[#F3F6FB] dark:bg-[#27272B] border border-blue-900/15 dark:border-zinc-800 hover:bg-[#E7EEF8] dark:hover:bg-[#323238] disabled:opacity-60 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-zinc-400"
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`}
@@ -115,7 +115,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenAssistant}
-            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] hover:bg-[#0B1D42] dark:bg-blue-600 dark:hover:bg-blue-500 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-blue-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0B1730]"
+            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] hover:bg-[#0B1D42] dark:bg-zinc-600 dark:hover:bg-zinc-500 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#102A5C] dark:focus-visible:ring-zinc-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#1E1E22]"
           >
             <span>{t.topbar.openAssistant}</span>
           </button>

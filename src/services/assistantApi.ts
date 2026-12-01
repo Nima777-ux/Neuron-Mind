@@ -1,4 +1,9 @@
-import { buildApiUrl } from '../config/runtimeEnv';
+import {
+  AssistantApiError,
+  parseJsonResponse,
+  resilientApiFetch,
+  resilientFetchJson,
+} from './apiClient';
 import type {
   AgentChatResponse,
   AgentOverviewResponse,
@@ -12,65 +17,31 @@ import type {
   WorkspaceSnapshot,
 } from '../types/assistant';
 
-export class AssistantApiError extends Error {
-  readonly code: string;
-  readonly status: number;
-
-  constructor(message: string, code = 'API_ERROR', status = 500) {
-    super(message);
-    this.name = 'AssistantApiError';
-    this.code = code;
-    this.status = status;
-  }
-}
-
-async function parseJsonResponse<T>(response: Response): Promise<T> {
-  const contentType = response.headers.get('content-type') || '';
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const gatewayTimeout =
-      response.status === 502 || response.status === 503 || response.status === 504;
-    const errorMessage =
-      payload?.error?.message ??
-      (gatewayTimeout && contentType.includes('text/html')
-        ? 'The server gateway timed out or restarted while processing your request. Please send it again.'
-        : `Request failed with status ${response.status}.`);
-    const errorCode = payload?.error?.code ?? 'API_ERROR';
-    throw new AssistantApiError(errorMessage, errorCode, response.status);
-  }
-  if (!payload || typeof payload !== 'object') {
-    const isLocalStatic =
-      typeof window !== 'undefined' &&
-      (window.location.hostname === '127.0.0.1' ||
-        (window.location.hostname === 'localhost' && window.location.port === '41735'));
-    const msg = isLocalStatic
-      ? 'Neuron Mind is running in local offline PC mode without the live server API. Reconnect to the live server URL to run online web search, URL inspection, and remote downloads.'
-      : contentType.includes('text/html')
-        ? 'The server gateway returned a temporary HTML page (connection timeout or server restart). Please try again.'
-        : `Server returned an unexpected ${contentType || 'non-JSON'} response. Please refresh or check your connection.`;
-    throw new AssistantApiError(msg, 'NON_JSON_RESPONSE', response.status || 502);
-  }
-  return payload as T;
-}
+export { AssistantApiError };
 
 export async function fetchAgentOverview(): Promise<AgentOverviewResponse> {
-  const response = await fetch(buildApiUrl('/api/agent/overview'));
-  return parseJsonResponse<AgentOverviewResponse>(response);
+  return resilientFetchJson<AgentOverviewResponse>('/api/agent/overview', {}, { retries: 1, timeoutMs: 10000 });
 }
 
 export async function fetchConversations(): Promise<Conversation[]> {
-  const response = await fetch(buildApiUrl('/api/agent/conversations'));
-  const data = await parseJsonResponse<{ conversations: Conversation[] }>(response);
+  const data = await resilientFetchJson<{ conversations: Conversation[] }>(
+    '/api/agent/conversations',
+    {},
+    { retries: 1, timeoutMs: 10000 }
+  );
   return data.conversations;
 }
 
 export async function createConversation(title?: string): Promise<Conversation> {
-  const response = await fetch(buildApiUrl('/api/agent/conversations'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title }),
-  });
-  const data = await parseJsonResponse<{ conversation: Conversation }>(response);
+  const data = await resilientFetchJson<{ conversation: Conversation }>(
+    '/api/agent/conversations',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    },
+    { retries: 1, timeoutMs: 10000 }
+  );
   return data.conversation;
 }
 
@@ -83,24 +54,30 @@ export async function sendChatMessage(input: {
   computerFsContext?: ComputerFsContext;
   attachments?: ChatAttachment[];
 }): Promise<AgentChatResponse> {
-  const response = await fetch(buildApiUrl('/api/agent/chat'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
-  return parseJsonResponse<AgentChatResponse>(response);
+  return resilientFetchJson<AgentChatResponse>(
+    '/api/agent/chat',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    { retries: 1, timeoutMs: 26000 }
+  );
 }
 
 export async function submitClientToolResults(input: {
   pendingSessionId: string;
   toolResults: ClientToolResult[];
 }): Promise<AgentChatResponse> {
-  const response = await fetch(buildApiUrl('/api/agent/chat/tool-results'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
-  return parseJsonResponse<AgentChatResponse>(response);
+  return resilientFetchJson<AgentChatResponse>(
+    '/api/agent/chat/tool-results',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    { retries: 1, timeoutMs: 26000 }
+  );
 }
 
 export interface ResearchResponse {
@@ -114,12 +91,15 @@ export async function runWebResearch(
   language: AppLanguage,
   urls: string[] = []
 ): Promise<ResearchResponse> {
-  const response = await fetch(buildApiUrl('/api/tools/research'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, language, urls }),
-  });
-  const data = await parseJsonResponse<ResearchResponse>(response);
+  const data = await resilientFetchJson<ResearchResponse>(
+    '/api/tools/research',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, language, urls }),
+    },
+    { retries: 1, timeoutMs: 28000 }
+  );
   if (typeof data.summary !== 'string') {
     throw new AssistantApiError('Web search returned an incomplete payload.', 'INVALID_RESPONSE', 502);
   }
@@ -139,16 +119,19 @@ export async function inspectPublicUrl(
   analysis: string;
   sources: Array<{ title: string; uri: string }>;
 }> {
-  const response = await fetch(buildApiUrl('/api/tools/inspect-url'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, prompt, language }),
-  });
-  const data = await parseJsonResponse<{
+  const data = await resilientFetchJson<{
     url?: string;
     analysis?: string;
     sources?: Array<{ title: string; uri: string }>;
-  }>(response);
+  }>(
+    '/api/tools/inspect-url',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, prompt, language }),
+    },
+    { retries: 1, timeoutMs: 28000 }
+  );
   if (typeof data.analysis !== 'string') {
     throw new AssistantApiError('Webpage inspection returned an incomplete payload.', 'INVALID_RESPONSE', 502);
   }
@@ -176,16 +159,20 @@ export async function downloadRemoteUrl(
   sizeBytes: number;
   blob: Blob;
 }> {
-  const response = await fetch(buildApiUrl('/api/tools/download-stream'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      url,
-      quality: options?.quality ?? 'best',
-      ...(options?.cookiesText?.trim() ? { cookiesText: options.cookiesText.trim() } : {}),
-      ...(options?.cobaltApiUrl?.trim() ? { cobaltApiUrl: options.cobaltApiUrl.trim() } : {}),
-    }),
-  });
+  const response = await resilientApiFetch(
+    '/api/tools/download-stream',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        quality: options?.quality ?? 'best',
+        ...(options?.cookiesText?.trim() ? { cookiesText: options.cookiesText.trim() } : {}),
+        ...(options?.cobaltApiUrl?.trim() ? { cobaltApiUrl: options.cobaltApiUrl.trim() } : {}),
+      }),
+    },
+    { retries: 2, timeoutMs: 90000, expectJson: false }
+  );
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
@@ -257,12 +244,15 @@ export async function transcribeMeetingAudio(
   decisions: string[];
   actionItems: Array<{ title: string; owner?: string; priority: 'low' | 'medium' | 'high' }>;
 }> {
-  const response = await fetch(buildApiUrl('/api/agent/transcribe'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ audioBase64, mimeType, language }),
-  });
-  return parseJsonResponse(response);
+  return resilientFetchJson(
+    '/api/agent/transcribe',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64, mimeType, language }),
+    },
+    { retries: 2, timeoutMs: 60000 }
+  );
 }
 
 export async function transcribeVoiceAudio(
@@ -270,24 +260,125 @@ export async function transcribeVoiceAudio(
   mimeType: string,
   language: AppLanguage
 ): Promise<{ transcript: string }> {
-  const response = await fetch(buildApiUrl('/api/agent/voice-transcribe'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ audioBase64, mimeType, language }),
-  });
-  return parseJsonResponse(response);
+  return resilientFetchJson(
+    '/api/agent/voice-transcribe',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64, mimeType, language }),
+    },
+    { retries: 2, timeoutMs: 35000 }
+  );
 }
 
 export async function synthesizeReplySpeech(
   text: string,
   language: AppLanguage
-): Promise<{ audioBase64: string; mimeType: string }> {
-  const response = await fetch(buildApiUrl('/api/agent/tts'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, language }),
-  });
-  return parseJsonResponse(response);
+): Promise<{ audioBase64: string; mimeType: string; voiceName?: string; gender?: 'male' | 'female' }> {
+  return resilientFetchJson(
+    '/api/agent/tts',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language }),
+    },
+    { retries: 2, timeoutMs: 35000 }
+  );
+}
+
+export async function streamReplySpeech(
+  text: string,
+  language: AppLanguage,
+  options: {
+    signal?: AbortSignal;
+    onMeta?: (meta: { voiceName: string; gender: 'male' | 'female'; totalChunks: number }) => void;
+    onChunk: (chunk: { base64Pcm: string; sampleRate: number; chunkIndex: number }) => void;
+  }
+): Promise<void> {
+  const response = await resilientApiFetch(
+    '/api/agent/tts/stream',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream, application/json',
+      },
+      body: JSON.stringify({ text, language }),
+      signal: options.signal,
+    },
+    { retries: 2, timeoutMs: 45000, expectJson: false }
+  );
+
+  if (!response.ok) {
+    await parseJsonResponse(response);
+    return;
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('text/event-stream') || !response.body) {
+    throw new AssistantApiError(
+      'Streaming TTS is unavailable.',
+      'TTS_STREAM_UNAVAILABLE',
+      response.status || 502
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const handleFrame = (rawBlock: string) => {
+    const lines = rawBlock.split(/\r?\n/);
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const payload = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    if (eventName === 'meta') {
+      options.onMeta?.({
+        voiceName: String(payload.voiceName || ''),
+        gender: payload.gender === 'male' ? 'male' : 'female',
+        totalChunks: Number(payload.totalChunks || 1),
+      });
+    } else if (eventName === 'chunk') {
+      options.onChunk({
+        base64Pcm: String(payload.base64Pcm || ''),
+        sampleRate: Number(payload.sampleRate || 24000),
+        chunkIndex: Number(payload.chunkIndex || 0),
+      });
+    } else if (eventName === 'error') {
+      throw new AssistantApiError(
+        String(payload.message || 'Speech synthesis failed.'),
+        'TTS_STREAM_ERROR',
+        502
+      );
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true });
+      let sepIndex = buffer.indexOf('\n\n');
+      while (sepIndex !== -1) {
+        const block = buffer.slice(0, sepIndex).trim();
+        buffer = buffer.slice(sepIndex + 2);
+        if (block) handleFrame(block);
+        sepIndex = buffer.indexOf('\n\n');
+      }
+    }
+    if (done) break;
+  }
+
+  if (buffer.trim()) {
+    handleFrame(buffer.trim());
+  }
 }
 
 export async function summarizeEmailsDaily(input: {
@@ -308,10 +399,13 @@ export async function summarizeEmailsDaily(input: {
   totalScanned: number;
   generatedAt: string;
 }> {
-  const response = await fetch(buildApiUrl('/api/agent/email-summary'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
-  return parseJsonResponse(response);
+  return resilientFetchJson(
+    '/api/agent/email-summary',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    { retries: 2, timeoutMs: 35000 }
+  );
 }

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/languageContext';
+import { MarkdownMessage } from '../chat/MarkdownMessage';
 import {
   writeComputerBinaryFile,
   type ComputerFolderMount,
@@ -289,19 +290,19 @@ export function ResearchWebView({
   ];
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#071126] px-4 lg:px-8 py-8">
+    <div className="h-full overflow-y-auto bg-[#F8FAFD] dark:bg-[#18181B] px-4 lg:px-8 py-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <section className="space-y-2">
-          <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-blue-300/80">{t.research.kicker}</p>
-          <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-slate-100">
+          <p className="text-xs font-medium text-[#1E3A8A]/80 dark:text-zinc-400">{t.research.kicker}</p>
+          <h2 className="font-display text-2xl lg:text-3xl font-semibold tracking-tight text-[#0B1B3B] dark:text-zinc-100">
             {t.research.title}
           </h2>
-          <p className="text-sm lg:text-base text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+          <p className="text-sm lg:text-base text-slate-600 dark:text-zinc-300 max-w-2xl leading-relaxed">
             {t.research.subtitle}
           </p>
         </section>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#132852] border border-blue-900/10 dark:border-blue-400/20">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#27272B] border border-blue-900/10 dark:border-zinc-800">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -309,8 +310,8 @@ export function ResearchWebView({
               onClick={() => setActiveTab(tab.id)}
               className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 activeTab === tab.id
-                  ? 'bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3B] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-300 hover:text-[#0B1B3B] dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -322,11 +323,11 @@ export function ResearchWebView({
           <section className="space-y-5">
             <form
               onSubmit={(e) => void handleRunSearch(e)}
-              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] flex flex-col sm:flex-row gap-3"
+              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] flex flex-col sm:flex-row gap-3"
             >
               <div className="relative flex-1">
                 <Search
-                  className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+                  className="h-4 w-4 text-slate-400 dark:text-zinc-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -335,13 +336,13 @@ export function ResearchWebView({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t.research.queryPlaceholder}
-                  className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={!searchQuery.trim() || !isOnline || searchBusy}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg transition-colors whitespace-nowrap"
               >
                 {searchBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -360,33 +361,28 @@ export function ResearchWebView({
 
             {searchResult ? (
               <div className="space-y-4">
-                <article className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3">
-                  <div
-                    dir="auto"
-                    className="text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"
-                  >
-                    {searchResult.summary}
-                  </div>
+                <article className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3">
+                  <MarkdownMessage content={searchResult.summary} language={language} />
                 </article>
-                <div className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3">
-                  <h3 className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+                <div className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3">
+                  <h3 className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
                     {t.research.sourcesTitle}
                   </h3>
                   {searchResult.sources.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{t.research.noSources}</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">{t.research.noSources}</p>
                   ) : (
-                    <ul className="divide-y divide-blue-950/10 dark:divide-blue-400/15">
+                    <ul className="divide-y divide-blue-950/10 dark:divide-zinc-800">
                       {searchResult.sources.map((src, i) => (
                         <li key={`${src.uri}-${i}`} className="py-2.5 flex items-center justify-between gap-3">
                           <a
                             href={src.uri}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs sm:text-sm font-medium text-[#102A5C] dark:text-blue-300 hover:underline truncate"
+                            className="text-xs sm:text-sm font-medium text-[#102A5C] dark:text-zinc-300 hover:underline truncate"
                           >
                             {src.title || src.uri}
                           </a>
-                          <ExternalLink className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
+                          <ExternalLink className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500 shrink-0" aria-hidden="true" />
                         </li>
                       ))}
                     </ul>
@@ -399,12 +395,12 @@ export function ResearchWebView({
 
         {activeTab === 'browser' ? (
           <section className="space-y-5">
-            <div className="p-3.5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA]/70 dark:bg-[#132852]/70 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+            <div className="p-3.5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA]/70 dark:bg-[#27272B]/70 text-xs text-slate-700 dark:text-zinc-200 leading-relaxed">
               {t.research.browserBoundaryNote}
             </div>
             <form
               onSubmit={(e) => void handleInspectPage(e)}
-              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3"
+              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3"
             >
               <input
                 type="url"
@@ -412,7 +408,7 @@ export function ResearchWebView({
                 value={inspectUrl}
                 onChange={(e) => setInspectUrl(e.target.value)}
                 placeholder={t.research.urlPlaceholder}
-                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
@@ -421,12 +417,12 @@ export function ResearchWebView({
                   value={inspectPrompt}
                   onChange={(e) => setInspectPrompt(e.target.value)}
                   placeholder={t.research.inspectPromptPlaceholder}
-                  className="flex-1 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="flex-1 min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!inspectUrl.trim() || !isOnline || inspectBusy}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg transition-colors whitespace-nowrap"
                 >
                   {inspectBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -445,16 +441,11 @@ export function ResearchWebView({
             ) : null}
 
             {inspectResult ? (
-              <article className="p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3">
-                <p className="font-mono text-xs text-[#1E3A8A] dark:text-blue-300 break-all">
+              <article className="p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3">
+                <p className="font-mono text-xs text-[#1E3A8A] dark:text-zinc-300 break-all">
                   {inspectResult.url}
                 </p>
-                <div
-                  dir="auto"
-                  className="text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"
-                >
-                  {inspectResult.analysis}
-                </div>
+                <MarkdownMessage content={inspectResult.analysis} language={language} />
               </article>
             ) : null}
           </section>
@@ -462,13 +453,13 @@ export function ResearchWebView({
 
         {activeTab === 'downloads' ? (
           <section className="space-y-5">
-            <div className="p-3.5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA]/70 dark:bg-[#132852]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+            <div className="p-3.5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA]/70 dark:bg-[#27272B]/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700 dark:text-zinc-200 leading-relaxed">
               <span>{t.research.downloadGuideNote}</span>
               {grantedMounts.length === 0 && onConnectFolder ? (
                 <button
                   type="button"
                   onClick={() => void onConnectFolder()}
-                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#102A5C] dark:bg-blue-600 text-white font-medium hover:bg-[#0B1D42] dark:hover:bg-blue-500 shrink-0 whitespace-nowrap"
+                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#102A5C] dark:bg-zinc-600 text-white font-medium hover:bg-[#0B1D42] dark:hover:bg-zinc-500 shrink-0 whitespace-nowrap"
                 >
                   <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.research.connectDownloadsTip}</span>
@@ -478,7 +469,7 @@ export function ResearchWebView({
 
             <form
               onSubmit={(e) => void handleDownloadFile(e)}
-              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] space-y-3"
+              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] space-y-3"
             >
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
@@ -487,13 +478,13 @@ export function ResearchWebView({
                   value={downloadUrl}
                   onChange={(e) => setDownloadUrl(e.target.value)}
                   placeholder={t.research.downloadUrlPlaceholder}
-                  className="flex-1 min-h-[44px] px-3.5 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="flex-1 min-h-[44px] px-3.5 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 />
                 <select
                   aria-label={t.research.videoQualityLabel}
                   value={videoQuality}
                   onChange={(e) => setVideoQuality(e.target.value as VideoQualityOption)}
-                  className="min-h-[44px] px-3 py-2 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                  className="min-h-[44px] px-3 py-2 text-xs font-medium rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                 >
                   <option value="best">{t.research.qualityBest}</option>
                   <option value="720p">{t.research.quality720p}</option>
@@ -503,7 +494,7 @@ export function ResearchWebView({
                 <button
                   type="submit"
                   disabled={!downloadUrl.trim() || !isOnline || downloadBusy}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg transition-colors whitespace-nowrap"
                 >
                   {downloadBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -514,11 +505,11 @@ export function ResearchWebView({
                 </button>
               </div>
 
-              <div className="pt-1 border-t border-blue-950/10 dark:border-blue-400/15">
+              <div className="pt-1 border-t border-blue-950/10 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setShowYoutubeOptions((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A8A] dark:text-blue-300 hover:underline py-1"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A8A] dark:text-zinc-300 hover:underline py-1"
                 >
                   <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t.research.youtubeOptionsToggle}</span>
@@ -531,12 +522,12 @@ export function ResearchWebView({
                 </button>
 
                 {showYoutubeOptions ? (
-                  <div className="mt-2.5 p-3.5 rounded-lg bg-[#F8FAFD] dark:bg-[#09142B] border border-blue-900/15 dark:border-blue-400/20 space-y-3">
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <div className="mt-2.5 p-3.5 rounded-lg bg-[#F8FAFD] dark:bg-[#18181B] border border-blue-900/15 dark:border-zinc-800 space-y-3">
+                    <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
                       {t.research.youtubeOptionsDesc}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] text-xs font-medium text-[#0B1B3B] dark:text-slate-100 hover:bg-[#EAF0FA] dark:hover:bg-[#132852] cursor-pointer">
+                      <label className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] text-xs font-medium text-[#0B1B3B] dark:text-zinc-100 hover:bg-[#EAF0FA] dark:hover:bg-[#27272B] cursor-pointer">
                         <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t.research.cookiesUploadButton}</span>
                         <input
@@ -562,7 +553,7 @@ export function ResearchWebView({
                       value={youtubeCookies}
                       onChange={(e) => setYoutubeCookies(e.target.value)}
                       placeholder={t.research.cookiesPlaceholder}
-                      className="w-full p-2.5 text-xs font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                      className="w-full p-2.5 text-xs font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                     />
                     <input
                       type="url"
@@ -570,7 +561,7 @@ export function ResearchWebView({
                       value={cobaltApiUrl}
                       onChange={(e) => setCobaltApiUrl(e.target.value)}
                       placeholder={t.research.cobaltPlaceholder}
-                      className="w-full min-h-[38px] px-3 py-1.5 text-xs font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                      className="w-full min-h-[38px] px-3 py-1.5 text-xs font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
                     />
                   </div>
                 ) : null}
@@ -583,37 +574,37 @@ export function ResearchWebView({
               </div>
             ) : null}
             {downloadSuccess ? (
-              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA] dark:bg-[#132852] text-xs font-mono text-[#0B1B3B] dark:text-blue-100">
+              <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA] dark:bg-[#27272B] text-xs font-mono text-[#0B1B3B] dark:text-zinc-100">
                 {downloadSuccess}
               </div>
             ) : null}
 
-            <div className="overflow-x-auto border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl">
+            <div className="overflow-x-auto border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl">
               {downloads.length === 0 ? (
-                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                <p className="p-6 text-center text-xs text-slate-500 dark:text-zinc-400">
                   {t.research.downloadHistoryEmpty}
                 </p>
               ) : (
                 <table className="w-full text-start border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-blue-950/10 dark:border-blue-400/15 bg-[#EFF4FB] dark:bg-[#132852] text-[#102A5C] dark:text-blue-200 font-medium">
+                    <tr className="border-b border-blue-950/10 dark:border-zinc-800 bg-[#EFF4FB] dark:bg-[#27272B] text-[#102A5C] dark:text-zinc-200 font-medium">
                       <th className="py-2.5 px-4 text-start">File</th>
                       <th className="py-2.5 px-4 text-start">MIME</th>
                       <th className="py-2.5 px-4 text-end">Size</th>
                       <th className="py-2.5 px-4 text-end">Saved</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-blue-950/10 dark:divide-blue-400/15">
+                  <tbody className="divide-y divide-blue-950/10 dark:divide-zinc-800">
                     {downloads.map((d) => (
-                      <tr key={d.id} className="hover:bg-[#F5F8FD] dark:hover:bg-[#132852]/60">
-                        <td className="py-2.5 px-4 font-mono text-[#0B1B3B] dark:text-slate-100 max-w-[220px] truncate">
+                      <tr key={d.id} className="hover:bg-[#F5F8FD] dark:hover:bg-[#27272B]/60">
+                        <td className="py-2.5 px-4 font-mono text-[#0B1B3B] dark:text-zinc-100 max-w-[220px] truncate">
                           {d.filename}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">{d.mimeType}</td>
-                        <td className="py-2.5 px-4 text-end font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-zinc-300">{d.mimeType}</td>
+                        <td className="py-2.5 px-4 text-end font-mono tabular-nums text-slate-700 dark:text-zinc-200">
                           {formatBytes(d.sizeBytes)}
                         </td>
-                        <td className="py-2.5 px-4 text-end font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        <td className="py-2.5 px-4 text-end font-mono tabular-nums text-slate-500 dark:text-zinc-400">
                           {formatDateTime(d.createdAt)}
                         </td>
                       </tr>
@@ -627,22 +618,22 @@ export function ResearchWebView({
 
         {activeTab === 'apps' ? (
           <section className="space-y-5">
-            <div className="p-4 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-[#EAF0FA]/70 dark:bg-[#132852]/70 space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1B3B] dark:text-slate-100">
-                <Info className="h-4 w-4 text-[#102A5C] dark:text-blue-300 shrink-0" aria-hidden="true" />
+            <div className="p-4 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-[#EAF0FA]/70 dark:bg-[#27272B]/70 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1B3B] dark:text-zinc-100">
+                <Info className="h-4 w-4 text-[#102A5C] dark:text-zinc-300 shrink-0" aria-hidden="true" />
                 <span>{t.research.appsGuideTitle}</span>
               </div>
-              <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+              <p className="text-xs text-slate-700 dark:text-zinc-200 leading-relaxed">
                 {t.research.appsGuideBody}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
                 {t.research.appBoundaryNote}
               </p>
             </div>
 
             <form
               onSubmit={handleAddApp}
-              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] grid grid-cols-1 sm:grid-cols-3 gap-3"
+              className="p-4 sm:p-5 rounded-xl border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] grid grid-cols-1 sm:grid-cols-3 gap-3"
             >
               <input
                 type="text"
@@ -650,7 +641,7 @@ export function ResearchWebView({
                 value={appName}
                 onChange={(e) => setAppName(e.target.value)}
                 placeholder={t.research.appNamePlaceholder}
-                className="min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="min-h-[44px] px-3.5 py-2 text-sm rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
               <input
                 type="text"
@@ -658,12 +649,12 @@ export function ResearchWebView({
                 value={appUri}
                 onChange={(e) => setAppUri(e.target.value)}
                 placeholder={t.research.appUriPlaceholder}
-                className="min-h-[44px] px-3.5 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-blue-400/25 bg-[#F8FAFD] dark:bg-[#09142B] text-[#0B1B3B] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0B1834] focus:border-[#102A5C] dark:focus:border-blue-400 focus:outline-none"
+                className="min-h-[44px] px-3.5 py-2 text-sm font-mono rounded-lg border border-blue-900/20 dark:border-zinc-700 bg-[#F8FAFD] dark:bg-[#18181B] text-[#0B1B3B] dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-[#242429] focus:border-[#102A5C] dark:focus:border-zinc-500 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!appName.trim() || !appUri.trim()}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 rounded-lg transition-colors whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-500 rounded-lg transition-colors whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>{t.research.addAppButton}</span>
@@ -677,7 +668,7 @@ export function ResearchWebView({
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#132852] border border-blue-900/10 dark:border-blue-400/20">
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#EAF0FA] dark:bg-[#27272B] border border-blue-900/10 dark:border-zinc-800">
                 {(
                   [
                     { id: 'all', label: t.research.appsFilterAll },
@@ -691,8 +682,8 @@ export function ResearchWebView({
                     onClick={() => setAppFilter(tab.id)}
                     className={`min-h-[32px] px-3 py-1 text-xs font-medium rounded-md ${
                       appFilter === tab.id
-                        ? 'bg-white dark:bg-[#0D1B36] text-[#0B1B3B] dark:text-slate-100 shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3B] dark:hover:text-white'
+                        ? 'bg-white dark:bg-[#1E1E22] text-[#0B1B3B] dark:text-zinc-100 shadow-2xs'
+                        : 'text-slate-600 dark:text-zinc-300 hover:text-[#0B1B3B] dark:hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -703,7 +694,7 @@ export function ResearchWebView({
                 <button
                   type="button"
                   onClick={onRestoreRecommendedApps}
-                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] text-[#102A5C] dark:text-blue-200 hover:bg-[#EAF0FA] dark:hover:bg-[#1A3568]"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] text-[#102A5C] dark:text-zinc-200 hover:bg-[#EAF0FA] dark:hover:bg-[#323238]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.research.restoreDefaultsButton}</span>
@@ -711,22 +702,22 @@ export function ResearchWebView({
               ) : null}
             </div>
 
-            <div className="border border-blue-900/15 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] rounded-xl divide-y divide-blue-950/10 dark:divide-blue-400/15">
+            <div className="border border-blue-900/15 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] rounded-xl divide-y divide-blue-950/10 dark:divide-zinc-800">
               {filteredApps.map((app) => (
                 <div
                   key={app.id}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8FAFD] dark:hover:bg-[#132852]/60"
+                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8FAFD] dark:hover:bg-[#27272B]/60"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p dir="auto" className="text-sm font-semibold text-[#0B1B3B] dark:text-slate-100">
+                      <p dir="auto" className="text-sm font-semibold text-[#0B1B3B] dark:text-zinc-100">
                         {app.name}
                       </p>
-                      <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                      <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
                         · {app.category === 'web' ? t.research.appsFilterWeb : t.research.appsFilterDesktop}
                       </span>
                     </div>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">{app.uri}</p>
+                    <p className="text-xs font-mono text-slate-500 dark:text-zinc-400 truncate">{app.uri}</p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <a
@@ -741,7 +732,7 @@ export function ResearchWebView({
                           status: 'success',
                         })
                       }
-                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 hover:bg-[#0B1D42] dark:hover:bg-blue-500 text-white whitespace-nowrap"
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 hover:bg-[#0B1D42] dark:hover:bg-zinc-500 text-white whitespace-nowrap"
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t.research.launchButton}</span>
@@ -757,7 +748,7 @@ export function ResearchWebView({
                   </div>
                 </div>
               ))}
-              <div className="px-4 py-2.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              <div className="px-4 py-2.5 text-xs text-slate-500 dark:text-zinc-400 font-mono tabular-nums">
                 {formatNumber(filteredApps.length)} {t.settings.totalLabel}
               </div>
             </div>

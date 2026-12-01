@@ -278,7 +278,7 @@ export function useWorkspaceStore() {
   );
 
   const syncPendingChanges = useCallback(async () => {
-    if (!isOnline || authStatus !== 'authenticated' || !user) {
+    if (!isOnline || authStatus !== 'authenticated' || !user || !user.emailVerified || isSyncing) {
       return;
     }
 
@@ -333,7 +333,7 @@ export function useWorkspaceStore() {
 
   // Automatically drain pending mutations whenever connectivity or auth resumes
   useEffect(() => {
-    if (isOnline && authStatus === 'authenticated' && user) {
+    if (isOnline && authStatus === 'authenticated' && user && user.emailVerified) {
       if (stateRef.current.pendingMutations.length > 0) {
         void syncPendingChanges();
       }
@@ -342,7 +342,7 @@ export function useWorkspaceStore() {
 
   // Real-time Firestore subscriptions when authenticated & online
   useEffect(() => {
-    if (authStatus !== 'authenticated' || !user || !isOnline) {
+    if (authStatus !== 'authenticated' || !user || !user.emailVerified || !isOnline) {
       return;
     }
 
@@ -576,7 +576,7 @@ export function useWorkspaceStore() {
 
   const queueOrRunMutation = useCallback(
     async (mutation: PendingMutation) => {
-      if (isOnline && authStatus === 'authenticated' && user) {
+      if (isOnline && authStatus === 'authenticated' && user && user.emailVerified) {
         try {
           await executeSingleMutationOnFirestore(user.uid, mutation);
           updateState((prev) => ({

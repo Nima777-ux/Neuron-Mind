@@ -40,7 +40,7 @@ function applyThemeToDocument(theme: ThemeMode): void {
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#060E20' : '#0B1B3B');
+    metaTheme.setAttribute('content', theme === 'dark' ? '#121214' : '#0B1B3B');
   }
 }
 

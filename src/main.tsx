@@ -3,6 +3,42 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-registerSW({ immediate: true });
+const isDesktopLocalBridge =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+  Number(window.location.port) >= 41735 &&
+  Number(window.location.port) <= 41750;
+
+if (isDesktopLocalBridge || !import.meta.env.PROD) {
+  // Desktop bridge and dev preview serve fresh routes directly; remove any stale SW cache
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        for (const reg of regs) {
+          void reg.unregister();
+        }
+      })
+      .catch(() => undefined);
+  }
+} else {
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      void updateSW(true);
+    },
+  });
+}
+
+// Auto-recover if a cached index references a stale hashed chunk after deployment
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  const reloadKey = 'nm_preload_reloaded_at';
+  const last = Number(sessionStorage.getItem(reloadKey) || '0');
+  if (Date.now() - last > 10_000) {
+    sessionStorage.setItem(reloadKey, String(Date.now()));
+    window.location.reload();
+  }
+});
 
 createRoot(document.getElementById('root')!).render(<App />);

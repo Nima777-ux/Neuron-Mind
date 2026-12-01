@@ -3,13 +3,13 @@ export type AppLanguage = 'en' | 'fa';
 export type NavigationSection =
   | 'assistant'
   | 'tasks'
-  | 'emails'
   | 'files'
-  | 'calendar'
-  | 'memory'
-  | 'automations'
+  | 'office'
+  | 'model3d'
   | 'research'
   | 'workbench'
+  | 'network'
+  | 'battery'
   | 'hub'
   | 'settings';
 

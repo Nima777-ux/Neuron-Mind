@@ -6,13 +6,13 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { CornerNotificationStack } from './components/notifications/CornerNotificationStack';
-import { AutomationsView } from './components/modules/AutomationsView';
-import { CalendarView } from './components/modules/CalendarView';
+import { BatteryHealthView } from './components/modules/BatteryHealthView';
 import { DevWorkbenchView } from './components/modules/DevWorkbenchView';
-import { EmailsView } from './components/modules/EmailsView';
 import { FilesView } from './components/modules/FilesView';
 import { HubView } from './components/modules/HubView';
-import { MemoryView } from './components/modules/MemoryView';
+import { InternetToolsView } from './components/modules/InternetToolsView';
+import { Model3DStudioView } from './components/modules/Model3DStudioView';
+import { OfficeStudioView } from './components/modules/OfficeStudioView';
 import { ResearchWebView } from './components/modules/ResearchWebView';
 import { TasksView } from './components/modules/TasksView';
 import { SettingsView } from './components/settings/SettingsView';
@@ -57,7 +57,6 @@ import {
   sendGmailMessage,
 } from './services/workspaceGoogleApi';
 import type {
-  AutomationRule,
   CalendarEvent,
   ChatAttachment,
   ChatMessage,
@@ -93,15 +92,21 @@ function AssistantShell() {
   const [chatError, setChatError] = useState<string | null>(null);
 
   const {
+    user,
     clearGoogleAccessToken,
     googleAccessToken,
     isWorkspaceRemembered,
     workspaceAccountEmail,
-    refreshWorkspaceTokenSilently,
     connectGoogleWorkspace,
+    resendVerificationEmail,
+    reloadAuthUser,
     status: authStatus,
   } = useAuth();
   const dailySummaryInFlightRef = useRef(false);
+  const syncedWorkspaceTokenRef = useRef<string | null>(null);
+  const latestEventsRef = useRef(store.events);
+  latestEventsRef.current = store.events;
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const [pendingDeletePaths, setPendingDeletePaths] = useState<string[] | null>(null);
   const deleteResolverRef = useRef<((approved: boolean) => void) | null>(null);
 
@@ -331,6 +336,92 @@ function AssistantShell() {
     void loadConversations();
   }, [loadOverview, loadConversations]);
 
+  // Prevent navigation state from staying on deleted tabs
+  useEffect(() => {
+    const allowed: ReadonlyArray<NavigationSection> = [
+      'assistant',
+      'tasks',
+      'files',
+      'office',
+      'model3d',
+      'research',
+      'workbench',
+      'network',
+      'battery',
+      'hub',
+      'settings',
+    ];
+    if (!allowed.includes(activeSection)) {
+      setActiveSection('assistant');
+    }
+  }, [activeSection]);
+
+  // Automatically sync Gmail inbox & Google Calendar events as soon as Google Workspace connects
+  useEffect(() => {
+    if (!googleAccessToken || !store.isOnline) return;
+    if (syncedWorkspaceTokenRef.current === googleAccessToken) return;
+    syncedWorkspaceTokenRef.current = googleAccessToken;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [emailsRes, calendarRes] = await Promise.allSettled([
+          listGmailMessages({ accessToken: googleAccessToken, maxResults: 20 }),
+          listGoogleCalendarEvents({ accessToken: googleAccessToken, maxResults: 20 }),
+        ]);
+
+        if (cancelled) return;
+
+        let syncedAnything = false;
+        if (emailsRes.status === 'fulfilled') {
+          extended.setCachedEmails(emailsRes.value);
+          syncedAnything = true;
+        }
+        if (calendarRes.status === 'fulfilled') {
+          const existingKeys = new Set(
+            latestEventsRef.current.map(
+              (ev) => `${ev.title.toLowerCase()}::${ev.startTime.slice(0, 16)}`
+            )
+          );
+          for (const remote of calendarRes.value) {
+            const key = `${remote.title.toLowerCase()}::${remote.startTime.slice(0, 16)}`;
+            if (!existingKeys.has(key)) {
+              existingKeys.add(key);
+              await store.createEvent({
+                title: remote.title,
+                startTime: remote.startTime,
+                location: remote.location,
+              });
+            }
+          }
+          syncedAnything = true;
+        }
+        if (syncedAnything) {
+          extended.logActivity({
+            category: 'system',
+            title: 'Gmail & Google Calendar connected automatically',
+            details: workspaceAccountEmail || user?.email || undefined,
+            status: 'success',
+          });
+        }
+      } catch {
+        // Non-fatal: manual sync remains available inside Emails & Calendar tabs
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    googleAccessToken,
+    store.isOnline,
+    store.createEvent,
+    extended.setCachedEmails,
+    extended.logActivity,
+    workspaceAccountEmail,
+    user?.email,
+  ]);
+
   useEffect(() => {
     const maybeRunDaily8PmSummary = async () => {
       if (dailySummaryInFlightRef.current) return;
@@ -348,10 +439,7 @@ function AssistantShell() {
 
       dailySummaryInFlightRef.current = true;
       try {
-        let token = getInMemoryGoogleAccessToken();
-        if (!token) {
-          token = await refreshWorkspaceTokenSilently();
-        }
+        const token = getInMemoryGoogleAccessToken();
 
         let sourceEmails = extended.cachedEmails;
         if (token) {
@@ -396,7 +484,7 @@ function AssistantShell() {
           body: res.conclusion,
           meta: `${res.importantEmails.length} / ${res.totalScanned}`,
           statusTone: 'success',
-          actionSection: 'emails',
+          actionSection: 'assistant',
         });
       } catch {
         // Retry on next scheduler tick if transient
@@ -420,7 +508,6 @@ function AssistantShell() {
     extended.setCachedEmails,
     extended.upsertDailyEmailSummary,
     extended.logActivity,
-    refreshWorkspaceTokenSilently,
     language,
     t.notifications.emailSummaryTitle,
     pushCornerNotification,
@@ -510,6 +597,95 @@ function AssistantShell() {
     }
   };
 
+  const runOfflineChatTurn = useCallback(
+    async (
+      content: string,
+      effectiveLanguage: 'en' | 'fa',
+      detected: 'en' | 'fa',
+      attachments?: ChatAttachment[]
+    ) => {
+      const result = await executeOfflineCommand(
+        content,
+        effectiveLanguage,
+        getFullWorkspaceSnapshot(),
+        {
+          createTask: store.createTask,
+          updateTaskStatus: store.updateTaskStatus,
+          deleteTask: store.deleteTask,
+          createEvent: store.createEvent,
+          createDocument: store.createDocument,
+          createMemory: store.createMemory,
+          createAutomation: store.createAutomation,
+        },
+        computerFs.mounts
+      );
+
+      const targetConv = activeConversation;
+      const targetConvId = targetConv?.id ?? `offline-${Date.now()}`;
+      const now = new Date().toISOString();
+      const userMsg: ChatMessage = {
+        id: `offline-user-${Date.now()}`,
+        conversationId: targetConvId,
+        role: 'user',
+        content,
+        createdAt: now,
+        language: detected,
+        attachmentNames: attachments?.map((a) => a.name),
+      };
+      const assistantMsg: ChatMessage = {
+        id: `offline-assistant-${Date.now() + 1}`,
+        conversationId: targetConvId,
+        role: 'assistant',
+        content: result.reply,
+        createdAt: new Date().toISOString(),
+        model: OFFLINE_ENGINE_MODEL,
+        language: result.language,
+        toolActions: result.toolActions.length > 0 ? result.toolActions : undefined,
+      };
+
+      const nextConv: Conversation = targetConv
+        ? {
+            ...targetConv,
+            updatedAt: assistantMsg.createdAt,
+            title:
+              targetConv.messages.length === 0
+                ? content.slice(0, 48)
+                : targetConv.title,
+            messages: [...targetConv.messages, userMsg, assistantMsg],
+          }
+        : {
+            id: targetConvId,
+            title: content.slice(0, 48),
+            createdAt: now,
+            updatedAt: assistantMsg.createdAt,
+            messages: [userMsg, assistantMsg],
+          };
+
+      const exists = store.conversations.some((c) => c.id === nextConv.id);
+      const updatedList = exists
+        ? store.conversations.map((c) => (c.id === nextConv.id ? nextConv : c))
+        : [nextConv, ...store.conversations];
+
+      setDraft('');
+      setActiveConversationId(nextConv.id);
+      store.setCachedConversations(updatedList);
+      await computerFs.refreshMounts();
+      extended.logActivity({
+        category: 'agent',
+        title: 'Offline agent command executed',
+        details: result.toolActions.join(', ') || content.slice(0, 80),
+        status: 'success',
+      });
+    },
+    [
+      activeConversation,
+      computerFs,
+      extended,
+      getFullWorkspaceSnapshot,
+      store,
+    ]
+  );
+
   const handleSendMessage = async (content: string, attachments?: ChatAttachment[]) => {
     const detected = detectTextLanguage(content);
     const effectiveLanguage = autoDetectLanguage ? detected : language;
@@ -521,78 +697,7 @@ function AssistantShell() {
       setIsSending(true);
       setChatError(null);
       try {
-        const result = await executeOfflineCommand(
-          content,
-          effectiveLanguage,
-          getFullWorkspaceSnapshot(),
-          {
-            createTask: store.createTask,
-            updateTaskStatus: store.updateTaskStatus,
-            deleteTask: store.deleteTask,
-            createEvent: store.createEvent,
-            createDocument: store.createDocument,
-            createMemory: store.createMemory,
-            createAutomation: store.createAutomation,
-          },
-          computerFs.mounts
-        );
-
-        const targetConv = activeConversation;
-        const targetConvId = targetConv?.id ?? `offline-${Date.now()}`;
-        const now = new Date().toISOString();
-        const userMsg: ChatMessage = {
-          id: `offline-user-${Date.now()}`,
-          conversationId: targetConvId,
-          role: 'user',
-          content,
-          createdAt: now,
-          language: detected,
-          attachmentNames: attachments?.map((a) => a.name),
-        };
-        const assistantMsg: ChatMessage = {
-          id: `offline-assistant-${Date.now() + 1}`,
-          conversationId: targetConvId,
-          role: 'assistant',
-          content: result.reply,
-          createdAt: new Date().toISOString(),
-          model: OFFLINE_ENGINE_MODEL,
-          language: result.language,
-          toolActions: result.toolActions.length > 0 ? result.toolActions : undefined,
-        };
-
-        const nextConv: Conversation = targetConv
-          ? {
-              ...targetConv,
-              updatedAt: assistantMsg.createdAt,
-              title:
-                targetConv.messages.length === 0
-                  ? content.slice(0, 48)
-                  : targetConv.title,
-              messages: [...targetConv.messages, userMsg, assistantMsg],
-            }
-          : {
-              id: targetConvId,
-              title: content.slice(0, 48),
-              createdAt: now,
-              updatedAt: assistantMsg.createdAt,
-              messages: [userMsg, assistantMsg],
-            };
-
-        const exists = store.conversations.some((c) => c.id === nextConv.id);
-        const updatedList = exists
-          ? store.conversations.map((c) => (c.id === nextConv.id ? nextConv : c))
-          : [nextConv, ...store.conversations];
-
-        setDraft('');
-        setActiveConversationId(nextConv.id);
-        store.setCachedConversations(updatedList);
-        await computerFs.refreshMounts();
-        extended.logActivity({
-          category: 'agent',
-          title: 'Offline agent command executed',
-          details: result.toolActions.join(', ') || content.slice(0, 80),
-          status: 'success',
-        });
+        await runOfflineChatTurn(content, effectiveLanguage, detected, attachments);
       } catch (error) {
         setChatError(
           error instanceof Error ? error.message : 'Offline command failed.'
@@ -643,10 +748,7 @@ function AssistantShell() {
             call.name === 'prepare_send_email' ||
             call.name === 'list_google_calendar_events'
           ) {
-            let accessToken = getInMemoryGoogleAccessToken();
-            if (!accessToken && isWorkspaceRemembered) {
-              accessToken = await refreshWorkspaceTokenSilently();
-            }
+            const accessToken = getInMemoryGoogleAccessToken();
             if (!accessToken) {
               extendedMap.set(call.id, {
                 id: call.id,
@@ -877,6 +979,21 @@ function AssistantShell() {
         });
       }
     } catch (error) {
+      if (
+        error instanceof AssistantApiError &&
+        (error.code === 'OFFLINE_LOCAL_MODE' ||
+          error.code === 'BRIDGE_UPSTREAM_HTML' ||
+          error.code === 'NETWORK_UNREACHABLE')
+      ) {
+        try {
+          await runOfflineChatTurn(content, effectiveLanguage, detected, attachments);
+          setChatError(null);
+          return;
+        } catch {
+          // Fall through to normal error display if local offline fallback also fails
+        }
+      }
+
       const msg =
         error instanceof AssistantApiError
           ? error.message
@@ -899,45 +1016,6 @@ function AssistantShell() {
   const handleDraftInAssistant = (prompt: string) => {
     setDraft(prompt);
     setActiveSection('assistant');
-  };
-
-  const handleRunAutomation = async (rule: AutomationRule) => {
-    const openTasks = store.tasks.filter((x) => x.status !== 'completed');
-    const dueReminders = extended.reminders.filter((r) => !r.completed);
-    const reportBody = [
-      `# Automation Run: ${rule.name}`,
-      `Executed at: ${new Date().toISOString()}`,
-      `Trigger: ${rule.trigger}`,
-      `Configured Action: ${rule.actionSummary}`,
-      '',
-      `## Current Workspace Summary`,
-      `- Open tasks: ${openTasks.length}`,
-      `- Scheduled calendar events: ${store.events.length}`,
-      `- Active reminders: ${dueReminders.length}`,
-      `- Stored memories: ${store.memories.length}`,
-      '',
-      openTasks.length > 0
-        ? `## Top Open Tasks\n${openTasks
-            .slice(0, 6)
-            .map((x) => `- [${x.priority}] ${x.title}${x.dueDate ? ` (${x.dueDate})` : ''}`)
-            .join('\n')}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    await store.createDocument({
-      title: `Automation: ${rule.name} (${new Date().toISOString().slice(0, 10)})`,
-      folder: 'Automations',
-      content: reportBody,
-    });
-    await sendLocalNotification(rule.name, t.extras.automationRanNotice);
-    extended.logActivity({
-      category: 'automation',
-      title: `Automation executed: ${rule.name}`,
-      details: rule.actionSummary,
-      status: 'success',
-    });
   };
 
   const handleRestoreBackupSnapshot = async (
@@ -1031,7 +1109,7 @@ function AssistantShell() {
   return (
     <div
       dir={dir}
-      className="h-[100dvh] safe-area-shell w-full flex overflow-hidden bg-[#F3F6FB] dark:bg-[#060E20] text-[#0B1B3B] dark:text-slate-100"
+      className="h-[100dvh] safe-area-shell w-full flex overflow-hidden bg-[#F3F6FB] dark:bg-[#121214] text-[#0B1B3B] dark:text-zinc-100"
     >
       <Sidebar
         activeSection={activeSection}
@@ -1067,6 +1145,35 @@ function AssistantShell() {
           </div>
         ) : null}
 
+        {user && user.emailVerified === false && store.isOnline ? (
+          <div className="shrink-0 bg-blue-50 dark:bg-[#27272B] border-b border-blue-200 dark:border-zinc-700 px-4 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#0B1B3B] dark:text-zinc-100">
+            <div className="min-w-0">
+              <span className="font-semibold">{t.auth.unverifiedTitle}: </span>
+              <span className="opacity-90">{verificationNotice ?? t.auth.unverifiedBody}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  void resendVerificationEmail().then(() =>
+                    setVerificationNotice(t.auth.verificationSentNotice)
+                  );
+                }}
+                className="px-2.5 py-1 rounded border border-blue-900/20 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] font-medium hover:bg-blue-100/70 dark:hover:bg-[#323238]"
+              >
+                {t.auth.resendVerification}
+              </button>
+              <button
+                type="button"
+                onClick={() => void reloadAuthUser()}
+                className="px-2.5 py-1 rounded bg-[#102A5C] dark:bg-zinc-600 text-white font-medium hover:bg-[#0B1D42] dark:hover:bg-zinc-500"
+              >
+                {t.auth.checkVerification}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {store.syncError ? (
           <div className="shrink-0 bg-red-50 dark:bg-red-950/50 border-b border-red-200 dark:border-red-500/30 px-4 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs text-red-900 dark:text-red-200">
             <div className="flex items-center gap-2 min-w-0">
@@ -1084,7 +1191,7 @@ function AssistantShell() {
             </button>
           </div>
         ) : store.syncNotice === 'SYNC_OK' ? (
-          <div className="shrink-0 bg-[#EAF0FA] dark:bg-[#132954] border-b border-blue-900/15 dark:border-blue-400/20 px-4 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs text-[#102A5C] dark:text-blue-200">
+          <div className="shrink-0 bg-[#EAF0FA] dark:bg-[#27272B] border-b border-blue-900/15 dark:border-zinc-800 px-4 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs text-[#102A5C] dark:text-zinc-200">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{t.offline.syncCompleted}</span>
@@ -1207,18 +1314,6 @@ function AssistantShell() {
               onCreateDocument={store.createDocument}
               onDraftInAssistant={handleDraftInAssistant}
             />
-          ) : activeSection === 'calendar' ? (
-            <CalendarView
-              events={store.events}
-              isOnline={store.isOnline}
-              onCreateEvent={store.createEvent}
-              onDeleteEvent={store.deleteEvent}
-              scheduledActions={extended.scheduledEventActions}
-              onSetScheduledAction={extended.setEventScheduledAction}
-              onRemoveScheduledAction={extended.removeEventScheduledAction}
-              onDraftInAssistant={handleDraftInAssistant}
-              onLogActivity={extended.logActivity}
-            />
           ) : activeSection === 'files' ? (
             <FilesView
               documents={store.documents}
@@ -1242,33 +1337,17 @@ function AssistantShell() {
               onTogglePinClipboard={extended.togglePinClipboard}
               onDeleteClipboardEntry={extended.deleteClipboardEntry}
             />
-          ) : activeSection === 'emails' ? (
-            <EmailsView
-              isOnline={store.isOnline}
-              cachedEmails={extended.cachedEmails}
-              onUpdateCachedEmails={extended.setCachedEmails}
-              dailySummaries={extended.dailyEmailSummaries}
-              onSaveDailySummary={extended.upsertDailyEmailSummary}
-              onClearCachedMailbox={extended.clearCachedMailbox}
-              onDraftInAssistant={handleDraftInAssistant}
+          ) : activeSection === 'office' ? (
+            <OfficeStudioView
+              computerMounts={computerFs.mounts}
+              onRefreshMounts={computerFs.refreshMounts}
               onLogActivity={extended.logActivity}
-              onNotifyCorner={pushCornerNotification}
             />
-          ) : activeSection === 'memory' ? (
-            <MemoryView
-              memories={store.memories}
-              onCreateMemory={store.createMemory}
-              onDeleteMemory={store.deleteMemory}
-              onDraftInAssistant={handleDraftInAssistant}
-            />
-          ) : activeSection === 'automations' ? (
-            <AutomationsView
-              automations={store.automations}
-              onCreateAutomation={store.createAutomation}
-              onToggleAutomation={store.toggleAutomation}
-              onDeleteAutomation={store.deleteAutomation}
-              onRunAutomation={handleRunAutomation}
-              onDraftInAssistant={handleDraftInAssistant}
+          ) : activeSection === 'model3d' ? (
+            <Model3DStudioView
+              computerMounts={computerFs.mounts}
+              onRefreshMounts={computerFs.refreshMounts}
+              onLogActivity={extended.logActivity}
             />
           ) : activeSection === 'research' ? (
             <ResearchWebView
@@ -1293,6 +1372,17 @@ function AssistantShell() {
               onInsertTableRow={extended.insertTableRow}
               onDeleteTableRow={extended.deleteTableRow}
               onDeleteDataTable={extended.deleteDataTable}
+              onDraftInAssistant={handleDraftInAssistant}
+              onLogActivity={extended.logActivity}
+            />
+          ) : activeSection === 'network' ? (
+            <InternetToolsView
+              isOnline={store.isOnline}
+              onDraftInAssistant={handleDraftInAssistant}
+              onLogActivity={extended.logActivity}
+            />
+          ) : activeSection === 'battery' ? (
+            <BatteryHealthView
               onDraftInAssistant={handleDraftInAssistant}
               onLogActivity={extended.logActivity}
             />
@@ -1340,11 +1430,11 @@ function AssistantShell() {
           aria-modal="true"
           className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-black/65 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#0D1B36] p-5 space-y-4">
-            <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-slate-100">
+          <div className="w-full max-w-md rounded-xl border border-red-200 dark:border-red-500/35 bg-white dark:bg-[#1E1E22] p-5 space-y-4">
+            <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-zinc-100">
               {t.chat.deleteConfirmTitle}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
               {t.chat.deleteConfirmBody}
             </p>
             <ul className="p-3 rounded-lg bg-red-50 dark:bg-red-950/45 border border-red-200 dark:border-red-500/30 space-y-1 max-h-40 overflow-y-auto">
@@ -1361,7 +1451,7 @@ function AssistantShell() {
               <button
                 type="button"
                 onClick={() => resolveDeletePrompt(false)}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-blue-400/20 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#13254A]"
+                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B]"
               >
                 {t.chat.deleteConfirmCancel}
               </button>
@@ -1382,29 +1472,29 @@ function AssistantShell() {
           aria-modal="true"
           className="fixed inset-0 z-50 bg-slate-950/45 dark:bg-black/65 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-blue-900/20 dark:border-blue-400/20 bg-white dark:bg-[#0D1B36] p-5 space-y-4">
-            <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-slate-100">
+          <div className="w-full max-w-md rounded-xl border border-blue-900/20 dark:border-zinc-800 bg-white dark:bg-[#1E1E22] p-5 space-y-4">
+            <h3 className="font-display text-base font-semibold text-[#0B1B3B] dark:text-zinc-100">
               {t.emails.sendConfirmTitle}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
               {t.emails.sendConfirmBody}
             </p>
-            <div className="p-3 rounded-lg bg-[#F8FAFD] dark:bg-[#08132A] border border-blue-900/15 dark:border-blue-400/20 space-y-1.5 text-xs">
+            <div className="p-3 rounded-lg bg-[#F8FAFD] dark:bg-[#18181B] border border-blue-900/15 dark:border-zinc-800 space-y-1.5 text-xs">
               <p>
-                <span className="font-semibold text-[#102A5C] dark:text-blue-300">
+                <span className="font-semibold text-[#102A5C] dark:text-zinc-300">
                   {t.emails.toLabel}:{' '}
                 </span>
-                <span className="font-mono dark:text-slate-200">{pendingSendEmail.to}</span>
+                <span className="font-mono dark:text-zinc-200">{pendingSendEmail.to}</span>
               </p>
               <p dir="auto">
-                <span className="font-semibold text-[#102A5C] dark:text-blue-300">
+                <span className="font-semibold text-[#102A5C] dark:text-zinc-300">
                   {t.emails.subjectLabel}:{' '}
                 </span>
-                <span className="dark:text-slate-200">{pendingSendEmail.subject}</span>
+                <span className="dark:text-zinc-200">{pendingSendEmail.subject}</span>
               </p>
               <p
                 dir="auto"
-                className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap max-h-40 overflow-y-auto pt-1 border-t border-blue-900/10 dark:border-blue-400/15"
+                className="text-slate-600 dark:text-zinc-300 whitespace-pre-wrap max-h-40 overflow-y-auto pt-1 border-t border-blue-900/10 dark:border-zinc-800"
               >
                 {pendingSendEmail.body}
               </p>
@@ -1413,14 +1503,14 @@ function AssistantShell() {
               <button
                 type="button"
                 onClick={() => resolveSendEmailPrompt(false)}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-blue-400/20 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#13254A]"
+                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#27272B]"
               >
                 {t.emails.sendConfirmCancel}
               </button>
               <button
                 type="button"
                 onClick={() => resolveSendEmailPrompt(true)}
-                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-blue-600 text-white hover:bg-[#0B1D42] dark:hover:bg-blue-500"
+                className="min-h-[38px] px-4 py-1.5 text-xs font-medium rounded-lg bg-[#102A5C] dark:bg-zinc-600 text-white hover:bg-[#0B1D42] dark:hover:bg-zinc-500"
               >
                 {t.emails.sendConfirmProceed}
               </button>

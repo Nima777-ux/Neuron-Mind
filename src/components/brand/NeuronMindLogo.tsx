@@ -9,7 +9,7 @@ export function NeuronMindLogo({
 }: NeuronMindLogoProps) {
   return (
     <span
-      className={`inline-flex items-center justify-center overflow-hidden rounded-xl bg-[#040A20] border border-blue-400/25 shadow-xs shrink-0 ${className}`}
+      className={`inline-flex items-center justify-center overflow-hidden rounded-xl bg-[#040A20] dark:bg-[#1E1E22] border border-blue-400/25 dark:border-zinc-700 shadow-xs shrink-0 ${className}`}
     >
       <img
         src="/assets/aistudio/5_Ways_AI_Can_Transform_Your_Business_0b29163e.jfif"
@@ -43,7 +43,7 @@ export function NeuronMindWordmark({
       : 'text-base sm:text-lg tracking-[0.05em]';
 
   const colorClass =
-    tone === 'dark-surface' ? 'text-white' : 'text-[#0B1B3B] dark:text-slate-100';
+    tone === 'dark-surface' ? 'text-white' : 'text-[#0B1B3B] dark:text-zinc-100';
 
   return (
     <span className={`font-classic font-semibold leading-none select-none ${sizeClass} ${colorClass}`}>

@@ -47,7 +47,7 @@ export function Sidebar({
   const renderNavGroup = (items: typeof NAVIGATION_ITEMS, label?: string) => (
     <div className="space-y-1">
       {label ? (
-        <p className="px-3 pt-4 pb-1 text-xs font-medium text-blue-200/60 text-start">
+        <p className="px-3 pt-4 pb-1 text-xs font-medium text-blue-200/60 dark:text-zinc-400 text-start">
           {label}
         </p>
       ) : null}
@@ -60,15 +60,15 @@ export function Sidebar({
             type="button"
             onClick={() => handleSelect(item.id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
+            className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 dark:focus-visible:ring-zinc-400 ${
               isActive
-                ? 'bg-[#17366E] text-white font-semibold border border-blue-400/25 shadow-2xs'
-                : 'text-blue-100/80 hover:text-white hover:bg-[#132C59] font-medium border border-transparent'
+                ? 'bg-[#17366E] dark:bg-[#2A2B31] text-white font-semibold border border-blue-400/25 dark:border-zinc-700 shadow-2xs'
+                : 'text-blue-100/80 dark:text-zinc-300 hover:text-white hover:bg-[#132C59] dark:hover:bg-[#202126] font-medium border border-transparent'
             }`}
           >
             <Icon
               className={`h-4 w-4 shrink-0 ${
-                isActive ? 'text-blue-200' : 'text-blue-300/75'
+                isActive ? 'text-blue-200 dark:text-white' : 'text-blue-300/75 dark:text-zinc-400'
               }`}
               aria-hidden="true"
             />
@@ -80,15 +80,15 @@ export function Sidebar({
   );
 
   const sidebarContent = (
-    <div className="h-full flex flex-col bg-[#0B1B3B] dark:bg-[#050D1F] text-white border-e border-blue-950 dark:border-blue-400/15">
-      <div className="h-14 flex items-center justify-between px-4 border-b border-blue-900/60 dark:border-blue-400/15 shrink-0">
+    <div className="h-full flex flex-col bg-[#0B1B3B] dark:bg-[#141417] text-white border-e border-blue-950 dark:border-zinc-800">
+      <div className="h-14 flex items-center justify-between px-4 border-b border-blue-900/60 dark:border-zinc-800 shrink-0">
         <a
           href="#assistant"
           onClick={(e) => {
             e.preventDefault();
             handleSelect('assistant');
           }}
-          className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+          className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 dark:focus-visible:ring-zinc-400"
         >
           <NeuronMindLogo variant="emblem" className="h-9 w-9" />
           <NeuronMindWordmark tone="dark-surface" size="md" text={t.brandName} />
@@ -97,7 +97,7 @@ export function Sidebar({
           type="button"
           onClick={onCloseMobile}
           aria-label={t.nav.closeMenu}
-          className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-blue-200 hover:text-white hover:bg-[#132C59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+          className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-blue-200 dark:text-zinc-400 hover:text-white hover:bg-[#132C59] dark:hover:bg-[#27272B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 dark:focus-visible:ring-zinc-400"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -109,7 +109,7 @@ export function Sidebar({
         {renderNavGroup(systemItems, t.nav.system)}
       </nav>
 
-      <div className="p-3 border-t border-blue-900/60 dark:border-blue-400/15 space-y-2.5 shrink-0">
+      <div className="p-3 border-t border-blue-900/60 dark:border-zinc-800 space-y-2.5 shrink-0">
         <div className="empty:hidden">
           <PWAInstallButton variant="compact" />
         </div>
@@ -119,15 +119,15 @@ export function Sidebar({
             onCloseMobile();
             onOpenDesigners();
           }}
-          className="w-full min-h-[36px] flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#102652] hover:bg-[#17366E] text-blue-100 hover:text-white border border-blue-400/25 transition-colors"
+          className="w-full min-h-[36px] flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#102652] dark:bg-[#1E1E22] hover:bg-[#17366E] dark:hover:bg-[#2A2B31] text-blue-100 dark:text-zinc-200 hover:text-white border border-blue-400/25 dark:border-zinc-700 transition-colors"
         >
-          <Users className="h-3.5 w-3.5 text-blue-200 shrink-0" aria-hidden="true" />
+          <Users className="h-3.5 w-3.5 text-blue-200 dark:text-zinc-300 shrink-0" aria-hidden="true" />
           <span className="truncate">{t.designers.buttonLabel}</span>
         </button>
         <div
           role="group"
           aria-label={t.settings.themeLabel}
-          className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#081530] dark:bg-[#08142C] border border-blue-900/60 dark:border-blue-400/20"
+          className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#081530] dark:bg-[#1A1A1E] border border-blue-900/60 dark:border-zinc-800"
         >
           <button
             type="button"
@@ -135,8 +135,8 @@ export function Sidebar({
             aria-pressed={theme === 'light'}
             className={`min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-medium rounded-md transition-colors ${
               theme === 'light'
-                ? 'bg-[#17366E] text-white shadow-2xs'
-                : 'text-blue-200/75 hover:text-white'
+                ? 'bg-[#17366E] dark:bg-[#2E2F36] text-white shadow-2xs'
+                : 'text-blue-200/75 dark:text-zinc-400 hover:text-white'
             }`}
           >
             <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -148,8 +148,8 @@ export function Sidebar({
             aria-pressed={theme === 'dark'}
             className={`min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-medium rounded-md transition-colors ${
               theme === 'dark'
-                ? 'bg-[#17366E] text-white shadow-2xs'
-                : 'text-blue-200/75 hover:text-white'
+                ? 'bg-[#17366E] dark:bg-[#2E2F36] text-white shadow-2xs'
+                : 'text-blue-200/75 dark:text-zinc-400 hover:text-white'
             }`}
           >
             <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -159,15 +159,15 @@ export function Sidebar({
         <div
           role="group"
           aria-label={t.settings.languageLabel}
-          className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#081530] dark:bg-[#08142C] border border-blue-900/60 dark:border-blue-400/20"
+          className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#081530] dark:bg-[#1A1A1E] border border-blue-900/60 dark:border-zinc-800"
         >
           <button
             type="button"
             onClick={() => setLanguage('en')}
             className={`min-h-[32px] text-xs font-medium rounded-md transition-colors ${
               language === 'en'
-                ? 'bg-[#17366E] text-white'
-                : 'text-blue-200/75 hover:text-white'
+                ? 'bg-[#17366E] dark:bg-[#2E2F36] text-white'
+                : 'text-blue-200/75 dark:text-zinc-400 hover:text-white'
             }`}
           >
             English
@@ -177,27 +177,27 @@ export function Sidebar({
             onClick={() => setLanguage('fa')}
             className={`min-h-[32px] text-xs font-medium rounded-md transition-colors ${
               language === 'fa'
-                ? 'bg-[#17366E] text-white'
-                : 'text-blue-200/75 hover:text-white'
+                ? 'bg-[#17366E] dark:bg-[#2E2F36] text-white'
+                : 'text-blue-200/75 dark:text-zinc-400 hover:text-white'
             }`}
           >
             فارسی
           </button>
         </div>
 
-        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#102652]/70 border border-blue-400/15">
-          <div className="h-8 w-8 rounded-lg bg-[#17366E] border border-blue-400/25 flex items-center justify-center shrink-0">
-            <User className="h-4 w-4 text-blue-200" aria-hidden="true" />
+        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#102652]/70 dark:bg-[#1E1E22] border border-blue-400/15 dark:border-zinc-800">
+          <div className="h-8 w-8 rounded-lg bg-[#17366E] dark:bg-[#2A2B31] border border-blue-400/25 dark:border-zinc-700 flex items-center justify-center shrink-0">
+            <User className="h-4 w-4 text-blue-200 dark:text-zinc-300" aria-hidden="true" />
           </div>
           <button
             type="button"
             onClick={() => handleSelect('settings')}
-            className="min-w-0 flex-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 rounded"
+            className="min-w-0 flex-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 dark:focus-visible:ring-zinc-400 rounded"
           >
             <p className="text-sm font-medium text-white truncate">
               {user?.displayName || t.auth.localWorkspace}
             </p>
-            <p className="text-xs text-blue-200/75 truncate">
+            <p className="text-xs text-blue-200/75 dark:text-zinc-400 truncate">
               {status === 'authenticated'
                 ? t.auth.cloudSyncActive
                 : t.auth.offlineLocalOnly}
@@ -214,7 +214,7 @@ export function Sidebar({
               onClick={() => void signOut()}
               aria-label={t.auth.signOut}
               title={t.auth.signOut}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-blue-200 hover:text-white hover:bg-[#17366E]"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-blue-200 dark:text-zinc-400 hover:text-white hover:bg-[#17366E] dark:hover:bg-[#2E2F36]"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -224,7 +224,7 @@ export function Sidebar({
               onClick={() => void signInWithGoogle().catch(() => undefined)}
               aria-label={t.auth.signInWithGoogle}
               title={t.auth.signInWithGoogle}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-blue-200 hover:text-white hover:bg-[#17366E]"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md text-blue-200 dark:text-zinc-400 hover:text-white hover:bg-[#17366E] dark:hover:bg-[#2E2F36]"
             >
               <LogIn className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -234,9 +234,9 @@ export function Sidebar({
           <button
             type="button"
             onClick={() => void connectGoogleWorkspace().catch(() => undefined)}
-            className="w-full min-h-[36px] flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#17366E] hover:bg-[#1E448A] text-white border border-blue-400/25 transition-colors"
+            className="w-full min-h-[36px] flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg bg-[#17366E] dark:bg-[#2A2B31] hover:bg-[#1E448A] dark:hover:bg-[#34363E] text-white border border-blue-400/25 dark:border-zinc-700 transition-colors"
           >
-            <Mail className="h-3.5 w-3.5 text-blue-200 shrink-0" aria-hidden="true" />
+            <Mail className="h-3.5 w-3.5 text-blue-200 dark:text-zinc-300 shrink-0" aria-hidden="true" />
             <span className="truncate">{t.auth.connectWorkspaceQuick}</span>
           </button>
         ) : null}
@@ -265,11 +265,11 @@ export function Sidebar({
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#061024]/50"
+            className="fixed inset-0 bg-black/55"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-50 w-[260px] max-w-[82vw] h-full bg-[#0B1B3B] dark:bg-[#050D1F]">
+          <aside className="relative z-50 w-[260px] max-w-[82vw] h-full bg-[#0B1B3B] dark:bg-[#141417]">
             {sidebarContent}
           </aside>
         </div>

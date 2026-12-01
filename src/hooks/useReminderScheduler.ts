@@ -185,7 +185,7 @@ export function useReminderScheduler(
             body: ev.location ? `${ev.startTime} · ${ev.location}` : ev.startTime,
             meta: actionOutcome,
             statusTone: actionFailed ? 'error' : 'info',
-            actionSection: 'calendar',
+            actionSection: 'tasks',
           });
         } finally {
           inFlightEventsRef.current.delete(eventKey);

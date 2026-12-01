@@ -1,15 +1,15 @@
 import {
+  BatteryCharging,
   Bot,
+  Box,
   Briefcase,
-  Calendar,
   CheckSquare,
   Code2,
-  Database,
+  FileSpreadsheet,
   FolderOpen,
   Globe,
-  Mail,
   Settings,
-  Workflow,
+  Wifi,
   type LucideIcon,
 } from 'lucide-react';
 import type { NavigationSection } from '../types/assistant';
@@ -35,33 +35,21 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     group: 'modules',
   },
   {
-    id: 'emails',
-    label: 'Emails',
-    icon: Mail,
-    group: 'modules',
-  },
-  {
     id: 'files',
     label: 'Files',
     icon: FolderOpen,
     group: 'modules',
   },
   {
-    id: 'calendar',
-    label: 'Calendar',
-    icon: Calendar,
+    id: 'office',
+    label: 'Office & PDF Studio',
+    icon: FileSpreadsheet,
     group: 'modules',
   },
   {
-    id: 'memory',
-    label: 'Memory',
-    icon: Database,
-    group: 'modules',
-  },
-  {
-    id: 'automations',
-    label: 'Automations',
-    icon: Workflow,
+    id: 'model3d',
+    label: '3D Model Generator',
+    icon: Box,
     group: 'modules',
   },
   {
@@ -74,6 +62,18 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     id: 'workbench',
     label: 'Dev & Data',
     icon: Code2,
+    group: 'modules',
+  },
+  {
+    id: 'network',
+    label: 'Internet & Speed',
+    icon: Wifi,
+    group: 'modules',
+  },
+  {
+    id: 'battery',
+    label: 'Battery Health',
+    icon: BatteryCharging,
     group: 'modules',
   },
   {

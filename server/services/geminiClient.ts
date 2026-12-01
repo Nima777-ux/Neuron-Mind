@@ -3,6 +3,7 @@ import {
   ThinkingLevel,
   type Content,
   type Part,
+  type Schema,
 } from '@google/genai';
 import crypto from 'node:crypto';
 import { getServerConfig } from '../config/env.ts';
@@ -45,7 +46,7 @@ export class GeminiUpstreamError extends Error {
   }
 }
 
-function createGeminiClient(timeoutMs = 30000): GoogleGenAI {
+function createGeminiClient(timeoutMs = 22000): GoogleGenAI {
   const { geminiApiKey } = getServerConfig();
   if (!geminiApiKey) {
     throw new GeminiConfigurationError(
@@ -100,8 +101,8 @@ export interface GenerateAssistantReplyInput {
 }
 
 const MAX_TOOL_STEPS = 12;
-const REQUEST_BUDGET_MS = 35000;
-const MODEL_COOLDOWN_MS = 3 * 60 * 1000;
+const REQUEST_BUDGET_MS = 20000;
+const MODEL_COOLDOWN_MS = 25000;
 const modelCooldownUntil = new Map<string, number>();
 
 function isModelInCooldown(modelName: string): boolean {
@@ -119,6 +120,10 @@ function recordModelSuccess(modelName: string): void {
 
 function markModelFailure(modelName: string): void {
   modelCooldownUntil.set(modelName, Date.now() + MODEL_COOLDOWN_MS);
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function isFallbackEligibleError(error: unknown): boolean {
@@ -145,12 +150,19 @@ function isFallbackEligibleError(error: unknown): boolean {
 function buildModelConfig(
   modelName: string,
   systemInstruction: string,
-  includeTools: boolean
+  includeTools: boolean,
+  jsonOptions?: { responseSchema?: Schema }
 ) {
   const isGemini4 = modelName.startsWith('gemini-4-');
   return {
     systemInstruction,
     ...(includeTools ? { tools: [{ functionDeclarations: NEURON_TOOL_DECLARATIONS }] } : {}),
+    ...(jsonOptions
+      ? {
+          responseMimeType: 'application/json',
+          ...(jsonOptions.responseSchema ? { responseSchema: jsonOptions.responseSchema } : {}),
+        }
+      : {}),
     ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
   };
 }
@@ -162,51 +174,67 @@ async function generateWithModelFallback(params: {
   systemInstruction: string;
   includeTools: boolean;
   deadlineAt: number;
+  jsonOptions?: { responseSchema?: Schema };
 }) {
-  const { ai, preferredModel, contents, systemInstruction, includeTools, deadlineAt } = params;
-  const baseOrder = Array.from(
-    new Set([preferredModel, 'gemini-3.1-flash-lite', 'gemini-4-hydrogen'])
-  );
-  const available = baseOrder.filter((m) => !isModelInCooldown(m));
-  const candidateModels = available.length > 0 ? available : ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
+  const {
+    ai,
+    preferredModel,
+    contents,
+    systemInstruction,
+    includeTools,
+    deadlineAt,
+    jsonOptions,
+  } = params;
+  const primary = preferredModel || 'gemini-4-hydrogen';
+  const secondary =
+    primary === 'gemini-3.1-flash-lite' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
+
+  // Try primary then secondary (or secondary first if primary is briefly in cooldown)
+  // without a redundant 3rd pass that compounds user latency.
+  const attemptOrder = isModelInCooldown(primary) && !isModelInCooldown(secondary)
+    ? [secondary, primary]
+    : [primary, secondary];
 
   let lastError: unknown;
-  for (let i = 0; i < candidateModels.length; i += 1) {
-    const modelName = candidateModels[i];
+  for (let i = 0; i < attemptOrder.length; i += 1) {
+    const modelName = attemptOrder[i];
     const remainingMs = deadlineAt - Date.now();
     if (remainingMs < 4000) {
       break;
     }
-    const hasNextFallback = i < candidateModels.length - 1;
-    // Keep primary attempt <= 13s when fallback exists so total turn stays well under 30s gateway timeouts.
-    const maxForAttempt = hasNextFallback ? 13000 : 18000;
-    const attemptTimeoutMs = Math.max(10500, Math.min(remainingMs, maxForAttempt));
-    const attemptClient = attemptTimeoutMs !== 30000 ? createGeminiClient(attemptTimeoutMs) : ai;
+    const hasNextAttempt = i < attemptOrder.length - 1;
+    const maxForAttempt = hasNextAttempt ? 11000 : 9500;
+    const attemptTimeoutMs = Math.max(8500, Math.min(remainingMs, maxForAttempt));
+    const attemptClient = attemptTimeoutMs !== 22000 ? createGeminiClient(attemptTimeoutMs) : ai;
     const t0 = Date.now();
 
     try {
       const response = await attemptClient.models.generateContent({
         model: modelName,
         contents,
-        config: buildModelConfig(modelName, systemInstruction, includeTools),
+        config: buildModelConfig(modelName, systemInstruction, includeTools, jsonOptions),
       });
       recordModelSuccess(modelName);
       return { response, activeModel: modelName };
     } catch (error) {
       lastError = error;
       const elapsed = Date.now() - t0;
-      const canFallback = isFallbackEligibleError(error) && hasNextFallback;
-      if (isFallbackEligibleError(error)) {
+      const transient = isFallbackEligibleError(error);
+      if (transient) {
         markModelFailure(modelName);
       }
-      if (canFallback) {
-        console.info(
-          `[Gemini] Model "${modelName}" timed out or was busy after ${elapsed}ms; retrying with fallback model.`
+
+      const timeLeftAfterError = deadlineAt - Date.now();
+      const backoffMs = 250;
+      if (transient && hasNextAttempt && timeLeftAfterError > backoffMs + 4500) {
+        console.warn(
+          `[Gemini] Attempt ${i + 1} (${modelName}) transient issue after ${elapsed}ms; falling back to next model.`
         );
+        await sleepMs(backoffMs);
         continue;
       }
-      const errText = error instanceof Error ? error.message : String(error);
-      console.error(`[Gemini] Model "${modelName}" failed after ${elapsed}ms:`, errText);
+
+      console.warn(`[Gemini] Exhausted model "${modelName}" after ${elapsed}ms.`);
       throw error;
     }
   }
@@ -457,9 +485,15 @@ export async function startAssistantReply(
   const { geminiModel } = getServerConfig();
   const ai = createGeminiClient();
 
-  const contents: Content[] = input.history.map((msg, idx) => {
-    const isLast = idx === input.history.length - 1;
-    const parts: Part[] = [{ text: msg.content }];
+  const recentHistory = input.history.slice(-14);
+  const contents: Content[] = recentHistory.map((msg, idx) => {
+    const isLast = idx === recentHistory.length - 1;
+    const textContent = isLast
+      ? msg.content
+      : msg.content.length > 6000
+        ? `${msg.content.slice(0, 6000)}...`
+        : msg.content;
+    const parts: Part[] = [{ text: textContent }];
 
     if (isLast && msg.role === 'user' && input.latestAttachments && input.latestAttachments.length > 0) {
       for (const att of input.latestAttachments) {
@@ -629,7 +663,7 @@ Return ONLY valid JSON matching:
       contents,
       systemInstruction,
       includeTools: false,
-      deadlineAt: Date.now() + 26000,
+      deadlineAt: Date.now() + 36000,
     });
 
     const rawText = response.text?.trim() ?? '';
@@ -680,4 +714,100 @@ Return ONLY valid JSON matching:
     mapGeminiError(error);
   }
 }
+
+export async function generateStructuredJson<T>(input: {
+  systemInstruction: string;
+  userPrompt: string;
+  responseSchema?: Schema;
+  deadlineMs?: number;
+}): Promise<{ data: T; model: string }> {
+  const { geminiModel } = getServerConfig();
+  const ai = createGeminiClient(26000);
+  const contents: Content[] = [
+    {
+      role: 'user',
+      parts: [{ text: input.userPrompt }],
+    },
+  ];
+
+  try {
+    const { response, activeModel } = await generateWithModelFallback({
+      ai,
+      preferredModel: geminiModel,
+      contents,
+      systemInstruction: input.systemInstruction,
+      includeTools: false,
+      deadlineAt: Date.now() + (input.deadlineMs ?? 42000),
+      jsonOptions: { responseSchema: input.responseSchema },
+    });
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      throw new GeminiUpstreamError(
+        'Gemini returned an empty response.',
+        502,
+        'GEMINI_EMPTY_RESPONSE'
+      );
+    }
+    const cleaned = stripJsonCodeFence(rawText);
+    const parsed = JSON.parse(cleaned) as T;
+    return { data: parsed, model: activeModel };
+  } catch (error) {
+    mapGeminiError(error);
+  }
+}
+
+export async function generateMultimodalStructuredJson<T>(input: {
+  systemInstruction: string;
+  userPrompt: string;
+  imageBase64: string;
+  mimeType: string;
+  responseSchema?: Schema;
+  deadlineMs?: number;
+}): Promise<{ data: T; model: string }> {
+  const { geminiModel } = getServerConfig();
+  const ai = createGeminiClient(32000);
+  const contents: Content[] = [
+    {
+      role: 'user',
+      parts: [
+        {
+          inlineData: {
+            mimeType: input.mimeType || 'image/png',
+            data: input.imageBase64,
+          },
+        },
+        { text: input.userPrompt },
+      ],
+    },
+  ];
+
+  try {
+    const { response, activeModel } = await generateWithModelFallback({
+      ai,
+      preferredModel: geminiModel,
+      contents,
+      systemInstruction: input.systemInstruction,
+      includeTools: false,
+      deadlineAt: Date.now() + (input.deadlineMs ?? 48000),
+      jsonOptions: { responseSchema: input.responseSchema },
+    });
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      throw new GeminiUpstreamError(
+        'Gemini returned an empty response.',
+        502,
+        'GEMINI_EMPTY_RESPONSE'
+      );
+    }
+    const cleaned = stripJsonCodeFence(rawText);
+    const parsed = JSON.parse(cleaned) as T;
+    return { data: parsed, model: activeModel };
+  } catch (error) {
+    mapGeminiError(error);
+  }
+}
+
+
 

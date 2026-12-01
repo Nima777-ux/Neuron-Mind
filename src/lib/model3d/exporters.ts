@@ -1,0 +1,852 @@
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
+import type { Model3DExportFormat } from './types';
+
+function sanitizeId(name: string, fallback = 'MeshPart'): string {
+  const clean = name.replace(/[^a-zA-Z0-9_]/g, '_').replace(/^_+/, '');
+  if (!clean) return fallback;
+  return /^[0-9]/.test(clean) ? `M_${clean}` : clean;
+}
+
+interface ExtractedMeshData {
+  name: string;
+  positions: Float32Array;
+  normals: Float32Array;
+  uvs: Float32Array;
+  colors: Float32Array;
+  indices: Uint32Array;
+  colorHex: [number, number, number];
+  emissiveHex: [number, number, number];
+  roughness: number;
+  metalness: number;
+}
+
+function extractWorldMeshes(root: THREE.Object3D): ExtractedMeshData[] {
+  root.updateMatrixWorld(true);
+  const results: ExtractedMeshData[] = [];
+  const tempVec = new THREE.Vector3();
+  const tempNorm = new THREE.Vector3();
+  const normalMatrix = new THREE.Matrix3();
+  let counter = 0;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    counter += 1;
+    const geo = obj.geometry as THREE.BufferGeometry;
+    const posAttr = geo.getAttribute('position');
+    if (!posAttr || posAttr.count === 0) return;
+
+    const normAttr = geo.getAttribute('normal');
+    const uvAttr = geo.getAttribute('uv');
+    const colorAttr = geo.getAttribute('color');
+    const count = posAttr.count;
+
+    const positions = new Float32Array(count * 3);
+    const normals = new Float32Array(count * 3);
+    const uvs = new Float32Array(count * 2);
+    const colors = new Float32Array(count * 3);
+
+    normalMatrix.getNormalMatrix(obj.matrixWorld);
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    const stdMat = mat instanceof THREE.MeshStandardMaterial ? mat : null;
+    const fallbackColor = stdMat?.color ?? new THREE.Color(0x94a3b8);
+    const emissiveColor = stdMat?.emissive ?? new THREE.Color(0x000000);
+
+    for (let i = 0; i < count; i += 1) {
+      tempVec.fromBufferAttribute(posAttr, i).applyMatrix4(obj.matrixWorld);
+      positions[i * 3] = tempVec.x;
+      positions[i * 3 + 1] = tempVec.y;
+      positions[i * 3 + 2] = tempVec.z;
+
+      if (normAttr) {
+        tempNorm.fromBufferAttribute(normAttr, i).applyMatrix3(normalMatrix).normalize();
+      } else {
+        tempNorm.set(0, 1, 0);
+      }
+      normals[i * 3] = tempNorm.x;
+      normals[i * 3 + 1] = tempNorm.y;
+      normals[i * 3 + 2] = tempNorm.z;
+
+      uvs[i * 2] = uvAttr ? uvAttr.getX(i) : 0;
+      uvs[i * 2 + 1] = uvAttr ? uvAttr.getY(i) : 0;
+
+      if (colorAttr) {
+        colors[i * 3] = colorAttr.getX(i);
+        colors[i * 3 + 1] = colorAttr.getY(i);
+        colors[i * 3 + 2] = colorAttr.getZ(i);
+      } else {
+        colors[i * 3] = fallbackColor.r;
+        colors[i * 3 + 1] = fallbackColor.g;
+        colors[i * 3 + 2] = fallbackColor.b;
+      }
+    }
+
+    let indices: Uint32Array;
+    if (geo.index) {
+      const src = geo.index.array;
+      indices = new Uint32Array(src.length);
+      for (let i = 0; i < src.length; i += 1) {
+        indices[i] = Number(src[i]);
+      }
+    } else {
+      indices = new Uint32Array(count);
+      for (let i = 0; i < count; i += 1) {
+        indices[i] = i;
+      }
+    }
+
+    results.push({
+      name: sanitizeId(obj.name || `Part_${counter}`, `Part_${counter}`),
+      positions,
+      normals,
+      uvs,
+      colors,
+      indices,
+      colorHex: [fallbackColor.r, fallbackColor.g, fallbackColor.b],
+      emissiveHex: [emissiveColor.r, emissiveColor.g, emissiveColor.b],
+      roughness: stdMat?.roughness ?? 0.55,
+      metalness: stdMat?.metalness ?? 0.08,
+    });
+  });
+
+  return results;
+}
+
+// ============================================================================
+// 1. Binary glTF 2.0 (.glb) — Unity / Unreal Engine / Godot / Blender
+// ============================================================================
+export function exportAsGlb(root: THREE.Object3D): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const exporter = new GLTFExporter();
+    exporter.parse(
+      root,
+      (result) => {
+        if (result instanceof ArrayBuffer) {
+          resolve(new Blob([result], { type: 'model/gltf-binary' }));
+        } else {
+          const json = JSON.stringify(result);
+          resolve(new Blob([json], { type: 'model/gltf+json' }));
+        }
+      },
+      (err) => {
+        reject(err instanceof Error ? err : new Error('GLB export failed.'));
+      },
+      { binary: true }
+    );
+  });
+}
+
+// ============================================================================
+// 2. Wavefront OBJ (.obj) — Universal geometry + UVs + Normals
+// ============================================================================
+export function exportAsObj(root: THREE.Object3D, modelName: string): Blob {
+  const exporter = new OBJExporter();
+  const rawObj = exporter.parse(root);
+  const header = [
+    `# Generated by Neuron Mind 3D Model Studio`,
+    `# Model: ${modelName}`,
+    `# Coordinate System: Right-Handed Y-Up, Units: Meters (1 unit = 1m)`,
+    ``,
+  ].join('\n');
+  return new Blob([header, rawObj], { type: 'text/plain;charset=utf-8' });
+}
+
+// ============================================================================
+// 3. OpenUSD ASCII (.usd) — Unreal Engine / Blender / Unity USD / Houdini
+// ============================================================================
+function fmtNum(n: number): string {
+  const v = Math.abs(n) < 1e-6 ? 0 : n;
+  return Number(v.toFixed(5)).toString();
+}
+
+export function exportAsUsd(root: THREE.Object3D, modelName: string): Blob {
+  const safeRoot = sanitizeId(modelName || 'GeneratedModel', 'GeneratedModel');
+  const meshes = extractWorldMeshes(root);
+
+  const lines: string[] = [
+    '#usda 1.0',
+    '(',
+    `    defaultPrim = "${safeRoot}"`,
+    '    metersPerUnit = 1',
+    '    upAxis = "Y"',
+    '    doc = "Exported by Neuron Mind 3D Studio for Blender, Unreal Engine, Unity, and Godot"',
+    ')',
+    '',
+    `def Xform "${safeRoot}" (`,
+    '    kind = "component"',
+    ')',
+    '{',
+    '    def Scope "Materials"',
+    '    {',
+  ];
+
+  meshes.forEach((m, idx) => {
+    const matName = `Mat_${idx + 1}_${m.name}`;
+    lines.push(
+      `        def Material "${matName}"`,
+      '        {',
+      `            token outputs:surface.connect = </${safeRoot}/Materials/${matName}/PreviewSurface.outputs:surface>`,
+      '',
+      '            def Shader "PreviewSurface"',
+      '            {',
+      '                uniform token info:id = "UsdPreviewSurface"',
+      `                color3f inputs:diffuseColor = (${fmtNum(m.colorHex[0])}, ${fmtNum(m.colorHex[1])}, ${fmtNum(m.colorHex[2])})`,
+      `                color3f inputs:emissiveColor = (${fmtNum(m.emissiveHex[0])}, ${fmtNum(m.emissiveHex[1])}, ${fmtNum(m.emissiveHex[2])})`,
+      `                float inputs:metallic = ${fmtNum(m.metalness)}`,
+      `                float inputs:roughness = ${fmtNum(m.roughness)}`,
+      '                token outputs:surface',
+      '            }',
+      '        }'
+    );
+  });
+
+  lines.push('    }', '');
+
+  meshes.forEach((m, idx) => {
+    const matName = `Mat_${idx + 1}_${m.name}`;
+    const triCount = Math.floor(m.indices.length / 3);
+    const faceVertexCounts = new Array<string>(triCount).fill('3').join(', ');
+    const faceVertexIndices: string[] = [];
+    for (let i = 0; i < triCount * 3; i += 1) {
+      faceVertexIndices.push(String(m.indices[i]));
+    }
+
+    const vCount = m.positions.length / 3;
+    const pointsArr: string[] = [];
+    const normalsArr: string[] = [];
+    const stArr: string[] = [];
+    const colorArr: string[] = [];
+
+    for (let i = 0; i < vCount; i += 1) {
+      pointsArr.push(
+        `(${fmtNum(m.positions[i * 3])}, ${fmtNum(m.positions[i * 3 + 1])}, ${fmtNum(m.positions[i * 3 + 2])})`
+      );
+      normalsArr.push(
+        `(${fmtNum(m.normals[i * 3])}, ${fmtNum(m.normals[i * 3 + 1])}, ${fmtNum(m.normals[i * 3 + 2])})`
+      );
+      stArr.push(`(${fmtNum(m.uvs[i * 2])}, ${fmtNum(m.uvs[i * 2 + 1])})`);
+      colorArr.push(
+        `(${fmtNum(m.colors[i * 3])}, ${fmtNum(m.colors[i * 3 + 1])}, ${fmtNum(m.colors[i * 3 + 2])})`
+      );
+    }
+
+    lines.push(
+      `    def Mesh "${m.name}" (`,
+      '        prepend apiSchemas = ["MaterialBindingAPI"]',
+      '    )',
+      '    {',
+      '        uniform token subdivisionScheme = "none"',
+      `        rel material:binding = </${safeRoot}/Materials/${matName}>`,
+      `        int[] faceVertexCounts = [${faceVertexCounts}]`,
+      `        int[] faceVertexIndices = [${faceVertexIndices.join(', ')}]`,
+      `        point3f[] points = [${pointsArr.join(', ')}]`,
+      `        normal3f[] normals = [${normalsArr.join(', ')}] (`,
+      '            interpolation = "vertex"',
+      '        )',
+      `        texCoord2f[] primvars:st = [${stArr.join(', ')}] (`,
+      '            interpolation = "vertex"',
+      '        )',
+      `        color3f[] primvars:displayColor = [${colorArr.join(', ')}] (`,
+      '            interpolation = "vertex"',
+      '        )',
+      '    }',
+      ''
+    );
+  });
+
+  lines.push('}', '');
+  return new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+}
+
+// ============================================================================
+// 4. Binary FBX 7.4 (.fbx) — Blender, Unity, Unreal Engine, Godot Compatible
+// ============================================================================
+type FbxProp =
+  | { type: 'I'; value: number }
+  | { type: 'L'; value: number }
+  | { type: 'F'; value: number }
+  | { type: 'D'; value: number }
+  | { type: 'Y'; value: number }
+  | { type: 'C'; value: number }
+  | { type: 'S'; value: string }
+  | { type: 'R'; value: Uint8Array }
+  | { type: 'i'; value: number[] | Int32Array }
+  | { type: 'd'; value: number[] | Float64Array };
+
+interface FbxNode {
+  name: string;
+  props?: FbxProp[];
+  children?: FbxNode[];
+}
+
+class BinaryWriter {
+  private buf: Uint8Array;
+  private view: DataView;
+  private pos = 0;
+
+  constructor(initialCapacity = 65536) {
+    this.buf = new Uint8Array(initialCapacity);
+    this.view = new DataView(this.buf.buffer);
+  }
+
+  private ensure(extra: number): void {
+    if (this.pos + extra <= this.buf.length) return;
+    let nextLen = this.buf.length * 2;
+    while (nextLen < this.pos + extra) nextLen *= 2;
+    const next = new Uint8Array(nextLen);
+    next.set(this.buf.subarray(0, this.pos));
+    this.buf = next;
+    this.view = new DataView(this.buf.buffer);
+  }
+
+  get offset(): number {
+    return this.pos;
+  }
+
+  writeBytes(bytes: Uint8Array): void {
+    this.ensure(bytes.length);
+    this.buf.set(bytes, this.pos);
+    this.pos += bytes.length;
+  }
+
+  writeUint8(v: number): void {
+    this.ensure(1);
+    this.buf[this.pos] = v & 0xff;
+    this.pos += 1;
+  }
+
+  writeInt16(v: number): void {
+    this.ensure(2);
+    this.view.setInt16(this.pos, v, true);
+    this.pos += 2;
+  }
+
+  writeInt32(v: number): void {
+    this.ensure(4);
+    this.view.setInt32(this.pos, v, true);
+    this.pos += 4;
+  }
+
+  writeUint32(v: number): void {
+    this.ensure(4);
+    this.view.setUint32(this.pos, v >>> 0, true);
+    this.pos += 4;
+  }
+
+  patchUint32(atOffset: number, v: number): void {
+    this.view.setUint32(atOffset, v >>> 0, true);
+  }
+
+  writeInt64(v: number): void {
+    this.ensure(8);
+    this.view.setBigInt64(this.pos, BigInt(Math.trunc(v)), true);
+    this.pos += 8;
+  }
+
+  writeFloat32(v: number): void {
+    this.ensure(4);
+    this.view.setFloat32(this.pos, v, true);
+    this.pos += 4;
+  }
+
+  writeFloat64(v: number): void {
+    this.ensure(8);
+    this.view.setFloat64(this.pos, v, true);
+    this.pos += 8;
+  }
+
+  writeZeroes(count: number): void {
+    this.ensure(count);
+    this.buf.fill(0, this.pos, this.pos + count);
+    this.pos += count;
+  }
+
+  toUint8Array(): Uint8Array {
+    return this.buf.slice(0, this.pos);
+  }
+}
+
+const textEncoder = new TextEncoder();
+
+function writeFbxProperty(w: BinaryWriter, prop: FbxProp): void {
+  w.writeUint8(prop.type.charCodeAt(0));
+  switch (prop.type) {
+    case 'C':
+      w.writeUint8(prop.value ? 1 : 0);
+      break;
+    case 'Y':
+      w.writeInt16(prop.value);
+      break;
+    case 'I':
+      w.writeInt32(prop.value);
+      break;
+    case 'L':
+      w.writeInt64(prop.value);
+      break;
+    case 'F':
+      w.writeFloat32(prop.value);
+      break;
+    case 'D':
+      w.writeFloat64(prop.value);
+      break;
+    case 'S': {
+      const bytes = textEncoder.encode(prop.value);
+      w.writeUint32(bytes.length);
+      w.writeBytes(bytes);
+      break;
+    }
+    case 'R': {
+      w.writeUint32(prop.value.length);
+      w.writeBytes(prop.value);
+      break;
+    }
+    case 'i': {
+      const arr = prop.value;
+      w.writeUint32(arr.length);
+      w.writeUint32(0); // Encoding = 0 (uncompressed)
+      w.writeUint32(arr.length * 4);
+      for (let i = 0; i < arr.length; i += 1) {
+        w.writeInt32(arr[i]);
+      }
+      break;
+    }
+    case 'd': {
+      const arr = prop.value;
+      w.writeUint32(arr.length);
+      w.writeUint32(0); // Encoding = 0 (uncompressed)
+      w.writeUint32(arr.length * 8);
+      for (let i = 0; i < arr.length; i += 1) {
+        w.writeFloat64(arr[i]);
+      }
+      break;
+    }
+  }
+}
+
+function writeFbxNode(w: BinaryWriter, node: FbxNode): void {
+  const headerStart = w.offset;
+  w.writeUint32(0); // EndOffset placeholder
+  const props = node.props ?? [];
+  w.writeUint32(props.length);
+  const propLenPos = w.offset;
+  w.writeUint32(0); // PropertyListLen placeholder
+
+  const nameBytes = textEncoder.encode(node.name);
+  w.writeUint8(nameBytes.length);
+  w.writeBytes(nameBytes);
+
+  const propsStart = w.offset;
+  for (const prop of props) {
+    writeFbxProperty(w, prop);
+  }
+  const propListLen = w.offset - propsStart;
+  w.patchUint32(propLenPos, propListLen);
+
+  if (node.children && node.children.length > 0) {
+    for (const child of node.children) {
+      writeFbxNode(w, child);
+    }
+    w.writeZeroes(13); // Binary FBX 7.4 null record sentinel
+  }
+
+  w.patchUint32(headerStart, w.offset);
+}
+
+function fbxProp70(
+  name: string,
+  type1: string,
+  type2: string,
+  flags: string,
+  values: FbxProp[]
+): FbxNode {
+  return {
+    name: 'P',
+    props: [
+      { type: 'S', value: name },
+      { type: 'S', value: type1 },
+      { type: 'S', value: type2 },
+      { type: 'S', value: flags },
+      ...values,
+    ],
+  };
+}
+
+export function exportAsBinaryFbx(root: THREE.Object3D, modelName: string): Blob {
+  const meshes = extractWorldMeshes(root);
+  const safeName = sanitizeId(modelName || 'GeneratedModel', 'GeneratedModel');
+
+  let nextId = 1000001;
+  const allocId = () => {
+    nextId += 1;
+    return nextId;
+  };
+
+  const objectNodes: FbxNode[] = [];
+  const connectionNodes: FbxNode[] = [];
+
+  meshes.forEach((m, idx) => {
+    const geomId = allocId();
+    const modelId = allocId();
+    const matId = allocId();
+
+    const posDbl = new Float64Array(m.positions.length);
+    for (let i = 0; i < m.positions.length; i += 1) {
+      posDbl[i] = m.positions[i];
+    }
+
+    const triCount = Math.floor(m.indices.length / 3);
+    const polyVertexIndex = new Int32Array(triCount * 3);
+    for (let t = 0; t < triCount; t += 1) {
+      const i0 = m.indices[t * 3];
+      const i1 = m.indices[t * 3 + 1];
+      const i2 = m.indices[t * 3 + 2];
+      polyVertexIndex[t * 3] = i0;
+      polyVertexIndex[t * 3 + 1] = i1;
+      polyVertexIndex[t * 3 + 2] = -(i2 + 1); // FBX negative bitwise last-vertex polygon delimiter
+    }
+
+    const normalsDbl = new Float64Array(m.normals.length);
+    for (let i = 0; i < m.normals.length; i += 1) {
+      normalsDbl[i] = m.normals[i];
+    }
+
+    const uvDbl = new Float64Array(m.uvs.length);
+    for (let i = 0; i < m.uvs.length; i += 1) {
+      uvDbl[i] = m.uvs[i];
+    }
+
+    const vCount = m.positions.length / 3;
+    const uvIndex = new Int32Array(triCount * 3);
+    for (let t = 0; t < triCount * 3; t += 1) {
+      uvIndex[t] = m.indices[t];
+    }
+
+    const colorDbl = new Float64Array(vCount * 4);
+    for (let i = 0; i < vCount; i += 1) {
+      colorDbl[i * 4] = m.colors[i * 3];
+      colorDbl[i * 4 + 1] = m.colors[i * 3 + 1];
+      colorDbl[i * 4 + 2] = m.colors[i * 3 + 2];
+      colorDbl[i * 4 + 3] = 1.0;
+    }
+
+    objectNodes.push({
+      name: 'Geometry',
+      props: [
+        { type: 'L', value: geomId },
+        { type: 'S', value: `${m.name}_Geom\x00\x01Geometry` },
+        { type: 'S', value: 'Mesh' },
+      ],
+      children: [
+        { name: 'GeometryVersion', props: [{ type: 'I', value: 124 }] },
+        { name: 'Vertices', props: [{ type: 'd', value: posDbl }] },
+        { name: 'PolygonVertexIndex', props: [{ type: 'i', value: polyVertexIndex }] },
+        {
+          name: 'LayerElementNormal',
+          props: [{ type: 'I', value: 0 }],
+          children: [
+            { name: 'Version', props: [{ type: 'I', value: 102 }] },
+            { name: 'Name', props: [{ type: 'S', value: '' }] },
+            { name: 'MappingInformationType', props: [{ type: 'S', value: 'ByVertice' }] },
+            { name: 'ReferenceInformationType', props: [{ type: 'S', value: 'Direct' }] },
+            { name: 'Normals', props: [{ type: 'd', value: normalsDbl }] },
+          ],
+        },
+        {
+          name: 'LayerElementUV',
+          props: [{ type: 'I', value: 0 }],
+          children: [
+            { name: 'Version', props: [{ type: 'I', value: 101 }] },
+            { name: 'Name', props: [{ type: 'S', value: 'UVMap' }] },
+            { name: 'MappingInformationType', props: [{ type: 'S', value: 'ByPolygonVertex' }] },
+            { name: 'ReferenceInformationType', props: [{ type: 'S', value: 'IndexToDirect' }] },
+            { name: 'UV', props: [{ type: 'd', value: uvDbl }] },
+            { name: 'UVIndex', props: [{ type: 'i', value: uvIndex }] },
+          ],
+        },
+        {
+          name: 'LayerElementColor',
+          props: [{ type: 'I', value: 0 }],
+          children: [
+            { name: 'Version', props: [{ type: 'I', value: 101 }] },
+            { name: 'Name', props: [{ type: 'S', value: 'Col' }] },
+            { name: 'MappingInformationType', props: [{ type: 'S', value: 'ByVertice' }] },
+            { name: 'ReferenceInformationType', props: [{ type: 'S', value: 'Direct' }] },
+            { name: 'Colors', props: [{ type: 'd', value: colorDbl }] },
+          ],
+        },
+        {
+          name: 'LayerElementMaterial',
+          props: [{ type: 'I', value: 0 }],
+          children: [
+            { name: 'Version', props: [{ type: 'I', value: 101 }] },
+            { name: 'Name', props: [{ type: 'S', value: '' }] },
+            { name: 'MappingInformationType', props: [{ type: 'S', value: 'AllSame' }] },
+            { name: 'ReferenceInformationType', props: [{ type: 'S', value: 'IndexToDirect' }] },
+            { name: 'Materials', props: [{ type: 'i', value: [0] }] },
+          ],
+        },
+        {
+          name: 'Layer',
+          props: [{ type: 'I', value: 0 }],
+          children: [
+            { name: 'Version', props: [{ type: 'I', value: 100 }] },
+            {
+              name: 'LayerElement',
+              children: [
+                { name: 'Type', props: [{ type: 'S', value: 'LayerElementNormal' }] },
+                { name: 'TypedIndex', props: [{ type: 'I', value: 0 }] },
+              ],
+            },
+            {
+              name: 'LayerElement',
+              children: [
+                { name: 'Type', props: [{ type: 'S', value: 'LayerElementMaterial' }] },
+                { name: 'TypedIndex', props: [{ type: 'I', value: 0 }] },
+              ],
+            },
+            {
+              name: 'LayerElement',
+              children: [
+                { name: 'Type', props: [{ type: 'S', value: 'LayerElementUV' }] },
+                { name: 'TypedIndex', props: [{ type: 'I', value: 0 }] },
+              ],
+            },
+            {
+              name: 'LayerElement',
+              children: [
+                { name: 'Type', props: [{ type: 'S', value: 'LayerElementColor' }] },
+                { name: 'TypedIndex', props: [{ type: 'I', value: 0 }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    objectNodes.push({
+      name: 'Model',
+      props: [
+        { type: 'L', value: modelId },
+        { type: 'S', value: `${m.name}\x00\x01Model` },
+        { type: 'S', value: 'Mesh' },
+      ],
+      children: [
+        { name: 'Version', props: [{ type: 'I', value: 232 }] },
+        {
+          name: 'Properties70',
+          children: [
+            fbxProp70('RotationActive', 'bool', '', '', [{ type: 'I', value: 1 }]),
+            fbxProp70('InheritType', 'enum', '', '', [{ type: 'I', value: 1 }]),
+            fbxProp70('Lcl Translation', 'Lcl Translation', '', 'A', [
+              { type: 'D', value: 0 },
+              { type: 'D', value: 0 },
+              { type: 'D', value: 0 },
+            ]),
+            fbxProp70('Lcl Rotation', 'Lcl Rotation', '', 'A', [
+              { type: 'D', value: 0 },
+              { type: 'D', value: 0 },
+              { type: 'D', value: 0 },
+            ]),
+            fbxProp70('Lcl Scaling', 'Lcl Scaling', '', 'A', [
+              { type: 'D', value: 1 },
+              { type: 'D', value: 1 },
+              { type: 'D', value: 1 },
+            ]),
+          ],
+        },
+        { name: 'Shading', props: [{ type: 'C', value: 1 }] },
+        { name: 'Culling', props: [{ type: 'S', value: 'CullingOff' }] },
+      ],
+    });
+
+    const shininess = Math.max(2, Math.round((1 - m.roughness) * 90));
+    objectNodes.push({
+      name: 'Material',
+      props: [
+        { type: 'L', value: matId },
+        { type: 'S', value: `Mat_${idx + 1}_${m.name}\x00\x01Material` },
+        { type: 'S', value: '' },
+      ],
+      children: [
+        { name: 'Version', props: [{ type: 'I', value: 102 }] },
+        { name: 'ShadingModel', props: [{ type: 'S', value: 'phong' }] },
+        { name: 'MultiLayer', props: [{ type: 'I', value: 0 }] },
+        {
+          name: 'Properties70',
+          children: [
+            fbxProp70('DiffuseColor', 'Color', '', 'A', [
+              { type: 'D', value: m.colorHex[0] },
+              { type: 'D', value: m.colorHex[1] },
+              { type: 'D', value: m.colorHex[2] },
+            ]),
+            fbxProp70('DiffuseFactor', 'Number', '', 'A', [{ type: 'D', value: 1.0 }]),
+            fbxProp70('EmissiveColor', 'Color', '', 'A', [
+              { type: 'D', value: m.emissiveHex[0] },
+              { type: 'D', value: m.emissiveHex[1] },
+              { type: 'D', value: m.emissiveHex[2] },
+            ]),
+            fbxProp70('SpecularFactor', 'Number', '', 'A', [
+              { type: 'D', value: Math.max(0.1, 0.25 + m.metalness * 0.75) },
+            ]),
+            fbxProp70('ShininessExponent', 'Number', '', 'A', [{ type: 'D', value: shininess }]),
+          ],
+        },
+      ],
+    });
+
+    connectionNodes.push(
+      {
+        name: 'C',
+        props: [
+          { type: 'S', value: 'OO' },
+          { type: 'L', value: modelId },
+          { type: 'L', value: 0 },
+        ],
+      },
+      {
+        name: 'C',
+        props: [
+          { type: 'S', value: 'OO' },
+          { type: 'L', value: geomId },
+          { type: 'L', value: modelId },
+        ],
+      },
+      {
+        name: 'C',
+        props: [
+          { type: 'S', value: 'OO' },
+          { type: 'L', value: matId },
+          { type: 'L', value: modelId },
+        ],
+      }
+    );
+  });
+
+  const topNodes: FbxNode[] = [
+    {
+      name: 'FBXHeaderExtension',
+      children: [
+        { name: 'FBXHeaderVersion', props: [{ type: 'I', value: 1003 }] },
+        { name: 'FBXVersion', props: [{ type: 'I', value: 7400 }] },
+        { name: 'EncryptionType', props: [{ type: 'I', value: 0 }] },
+        { name: 'Creator', props: [{ type: 'S', value: 'Neuron Mind 3D Studio' }] },
+      ],
+    },
+    {
+      name: 'GlobalSettings',
+      children: [
+        { name: 'Version', props: [{ type: 'I', value: 1000 }] },
+        {
+          name: 'Properties70',
+          children: [
+            fbxProp70('UpAxis', 'int', 'Integer', '', [{ type: 'I', value: 1 }]),
+            fbxProp70('UpAxisSign', 'int', 'Integer', '', [{ type: 'I', value: 1 }]),
+            fbxProp70('FrontAxis', 'int', 'Integer', '', [{ type: 'I', value: 2 }]),
+            fbxProp70('FrontAxisSign', 'int', 'Integer', '', [{ type: 'I', value: 1 }]),
+            fbxProp70('CoordAxis', 'int', 'Integer', '', [{ type: 'I', value: 0 }]),
+            fbxProp70('CoordAxisSign', 'int', 'Integer', '', [{ type: 'I', value: 1 }]),
+            fbxProp70('UnitScaleFactor', 'double', 'Number', '', [{ type: 'D', value: 100.0 }]),
+            fbxProp70('OriginalUnitScaleFactor', 'double', 'Number', '', [{ type: 'D', value: 100.0 }]),
+          ],
+        },
+      ],
+    },
+    {
+      name: 'Documents',
+      children: [
+        { name: 'Count', props: [{ type: 'I', value: 1 }] },
+        {
+          name: 'Document',
+          props: [
+            { type: 'L', value: 1000000 },
+            { type: 'S', value: safeName },
+            { type: 'S', value: 'Scene' },
+          ],
+          children: [
+            { name: 'RootNode', props: [{ type: 'L', value: 0 }] },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'Definitions',
+      children: [
+        { name: 'Version', props: [{ type: 'I', value: 100 }] },
+        { name: 'Count', props: [{ type: 'I', value: 3 }] },
+        {
+          name: 'ObjectType',
+          props: [{ type: 'S', value: 'Model' }],
+          children: [{ name: 'Count', props: [{ type: 'I', value: meshes.length }] }],
+        },
+        {
+          name: 'ObjectType',
+          props: [{ type: 'S', value: 'Geometry' }],
+          children: [{ name: 'Count', props: [{ type: 'I', value: meshes.length }] }],
+        },
+        {
+          name: 'ObjectType',
+          props: [{ type: 'S', value: 'Material' }],
+          children: [{ name: 'Count', props: [{ type: 'I', value: meshes.length }] }],
+        },
+      ],
+    },
+    {
+      name: 'Objects',
+      children: objectNodes,
+    },
+    {
+      name: 'Connections',
+      children: connectionNodes,
+    },
+  ];
+
+  const writer = new BinaryWriter(131072);
+  // Kaydara FBX Binary header (23 bytes) + version uint32 (7400)
+  writer.writeBytes(textEncoder.encode('Kaydara FBX Binary  \x00'));
+  writer.writeUint8(0x1a);
+  writer.writeUint8(0x00);
+  writer.writeUint32(7400);
+
+  for (const node of topNodes) {
+    writeFbxNode(writer, node);
+  }
+  writer.writeZeroes(13); // Top-level null record
+
+  // Standard 16-byte FBX footer padding & alignment
+  const padTo16 = (16 - (writer.offset % 16)) % 16;
+  if (padTo16 > 0) writer.writeZeroes(padTo16);
+  writer.writeZeroes(16);
+  writer.writeUint32(7400);
+  writer.writeZeroes(120);
+
+  const bytes = writer.toUint8Array();
+  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  return new Blob([ab], { type: 'application/octet-stream' });
+}
+
+export async function exportModelInFormat(
+  root: THREE.Object3D,
+  format: Model3DExportFormat,
+  modelName: string
+): Promise<{ blob: Blob; filename: string }> {
+  const safeBase = sanitizeId(modelName || 'Generated_Model', 'Generated_Model');
+  switch (format) {
+    case 'glb': {
+      const blob = await exportAsGlb(root);
+      return { blob, filename: `${safeBase}.glb` };
+    }
+    case 'fbx': {
+      const blob = exportAsBinaryFbx(root, safeBase);
+      return { blob, filename: `${safeBase}.fbx` };
+    }
+    case 'usd': {
+      const blob = exportAsUsd(root, safeBase);
+      return { blob, filename: `${safeBase}.usd` };
+    }
+    case 'obj': {
+      const blob = exportAsObj(root, safeBase);
+      return { blob, filename: `${safeBase}.obj` };
+    }
+  }
+}

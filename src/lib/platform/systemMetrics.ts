@@ -1,4 +1,4 @@
-import { buildApiUrl } from '../../config/runtimeEnv';
+import { resilientFetchJson } from '../../services/apiClient';
 
 export interface SystemMetricsSnapshot {
   collectedAt: string;
@@ -70,11 +70,12 @@ export async function collectSystemMetrics(): Promise<SystemMetricsSnapshot> {
   let serverStats: SystemMetricsSnapshot['server'] | undefined;
   if (nav.onLine) {
     try {
-      const res = await fetch(buildApiUrl('/api/system/metrics'));
-      if (res.ok) {
-        const data = await res.json();
-        serverStats = data.server;
-      }
+      const data = await resilientFetchJson<{ server?: SystemMetricsSnapshot['server'] }>(
+        '/api/system/metrics',
+        {},
+        { retries: 1, timeoutMs: 8000 }
+      );
+      serverStats = data.server;
     } catch {
       // ignore offline or unreachable server
     }
