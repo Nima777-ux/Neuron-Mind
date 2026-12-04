@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 interface NeuronMindLogoProps {
   className?: string;
   variant?: 'emblem' | 'full';
@@ -7,13 +9,20 @@ export function NeuronMindLogo({
   className = 'h-9 w-9',
   variant = 'emblem',
 }: NeuronMindLogoProps) {
+  const [src, setSrc] = useState('/neuron-mind-logo.jpg');
+
   return (
     <span
       className={`inline-flex items-center justify-center overflow-hidden rounded-xl bg-[#040A20] dark:bg-[#1E1E22] border border-blue-400/25 dark:border-zinc-700 shadow-xs shrink-0 ${className}`}
     >
       <img
-        src="/assets/aistudio/5_Ways_AI_Can_Transform_Your_Business_0b29163e.jfif"
+        src={src}
         alt="Neuron Mind"
+        onError={() => {
+          if (src !== '/pwa-192x192.png') {
+            setSrc('/pwa-192x192.png');
+          }
+        }}
         className={
           variant === 'full'
             ? 'h-full w-full object-contain'

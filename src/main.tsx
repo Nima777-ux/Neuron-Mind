@@ -15,6 +15,12 @@ if (isDesktopLocalBridge || !import.meta.env.PROD) {
     navigator.serviceWorker
       .getRegistrations()
       .then((regs) => {
+        if (regs.length > 0 && 'caches' in window) {
+          void caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+            .catch(() => undefined);
+        }
         for (const reg of regs) {
           void reg.unregister();
         }

@@ -586,7 +586,12 @@ export const NEURON_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       'Read real client hardware, storage quota, memory, network, and server system telemetry.',
     parameters: {
       type: Type.OBJECT,
-      properties: {},
+      properties: {
+        scope: {
+          type: Type.STRING,
+          description: 'Optional telemetry scope such as "all", "hardware", or "network".',
+        },
+      },
     },
   },
   {

@@ -37,6 +37,7 @@ import {
 } from './lib/platform/computerFiles';
 import { sendLocalNotification } from './lib/platform';
 import { ThemeProvider } from './lib/theme/themeContext';
+import { ensureNativeApiBaseUrl } from './config/runtimeEnv';
 import {
   AssistantApiError,
   createConversation,
@@ -985,11 +986,20 @@ function AssistantShell() {
         });
       }
     } catch (error) {
+      const actuallyOffline =
+        typeof navigator !== 'undefined' && navigator.onLine === false;
+
       if (
+        actuallyOffline &&
         error instanceof AssistantApiError &&
         (error.code === 'OFFLINE_LOCAL_MODE' ||
           error.code === 'BRIDGE_UPSTREAM_HTML' ||
-          error.code === 'NETWORK_UNREACHABLE')
+          error.code === 'NETWORK_UNREACHABLE' ||
+          error.code === 'GATEWAY_HTML_BLOCKED' ||
+          error.code === 'GATEWAY_AUTH_REDIRECT' ||
+          error.code === 'BACKEND_NOT_FOUND' ||
+          error.code === 'NON_JSON_RESPONSE' ||
+          error.code === 'API_ERROR')
       ) {
         try {
           await runOfflineChatTurn(content, effectiveLanguage, detected, attachments);
@@ -1548,7 +1558,11 @@ function AssistantShell() {
   );
 }
 
+ensureNativeApiBaseUrl();
+
 export default function App() {
+  ensureNativeApiBaseUrl();
+
   return (
     <ErrorBoundary>
       <ThemeProvider>

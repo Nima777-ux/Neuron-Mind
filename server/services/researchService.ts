@@ -1,7 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { getServerConfig } from '../config/env.ts';
 import type { AppLanguage } from '../core/types.ts';
-import { GeminiConfigurationError } from './geminiClient.ts';
+import { GeminiConfigurationError, generateStructuredJson } from './geminiClient.ts';
 
 function getAiClient(timeoutMs = 30000): GoogleGenAI {
   const { geminiApiKey } = getServerConfig();
@@ -325,7 +325,7 @@ export async function performWebResearch(
   language: AppLanguage,
   urls: string[] = []
 ): Promise<WebResearchResult> {
-  const ai = getAiClient(14000);
+  const ai = getAiClient(26000);
   const { geminiModel } = getServerConfig();
 
   const safeUrls = urls
@@ -345,7 +345,7 @@ export async function performWebResearch(
       : '';
 
   const candidateModels = Array.from(
-    new Set([geminiModel, 'gemini-3.1-flash-lite'])
+    new Set([geminiModel, 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
   );
 
   for (const modelName of candidateModels) {
@@ -577,7 +577,7 @@ export async function inspectWebpage(
   const ai = getAiClient(25000);
   const { geminiModel } = getServerConfig();
   const candidateModels = Array.from(
-    new Set([geminiModel, 'gemini-3.1-flash-lite'])
+    new Set([geminiModel, 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
   );
 
   if (extracted) {
@@ -720,7 +720,7 @@ export async function transcribeVoiceInput(
   const ai = getAiClient(25000);
   const { geminiModel } = getServerConfig();
   const candidates = Array.from(
-    new Set(['gemini-3.5-transcribe', geminiModel, 'gemini-3.1-flash-lite'])
+    new Set(['gemini-3.5-transcribe', geminiModel, 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
   );
 
   const hintLang =
@@ -729,26 +729,31 @@ export async function transcribeVoiceInput(
       : 'The user may speak English, Persian (Farsi), or both.';
 
   let lastError: unknown;
-  for (const model of candidates) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: [
-          {
-            inlineData: {
-              mimeType: mimeType || 'audio/webm',
-              data: audioBase64,
+  for (let round = 0; round < 2; round += 1) {
+    if (round > 0) {
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    for (const model of candidates) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              inlineData: {
+                mimeType: mimeType || 'audio/webm',
+                data: audioBase64,
+              },
             },
-          },
-          {
-            text: `Transcribe the spoken voice input accurately into plain text in the original spoken language. ${hintLang} Return ONLY the spoken words without timestamps, speaker labels, quotes, markdown, or extra commentary. If no speech is audible, return an empty string.`,
-          },
-        ],
-      });
-      const transcript = (response.text ?? '').trim();
-      return { transcript };
-    } catch (err) {
-      lastError = err;
+            {
+              text: `Transcribe the spoken voice input accurately into plain text in the original spoken language. ${hintLang} Return ONLY the spoken words without timestamps, speaker labels, quotes, markdown, or extra commentary. If no speech is audible, return an empty string.`,
+            },
+          ],
+        });
+        const transcript = (response.text ?? '').trim();
+        return { transcript };
+      } catch (err) {
+        lastError = err;
+      }
     }
   }
 
@@ -763,7 +768,6 @@ export async function transcribeAndSummarizeMeeting(
   language: AppLanguage
 ): Promise<MeetingAnalysisResult> {
   const ai = getAiClient(45000);
-  const { geminiModel } = getServerConfig();
 
   const transcriptResponse = await ai.models.generateContent({
     model: 'gemini-3.5-transcribe',
@@ -786,46 +790,35 @@ export async function transcribeAndSummarizeMeeting(
   }
 
   const langLabel = language === 'fa' ? 'Persian (Farsi)' : 'English';
-  const analysisResponse = await ai.models.generateContent({
-    model: geminiModel,
-    contents: `Analyze this meeting transcript and extract a concise summary, key decisions, and actionable tasks in ${langLabel}:\n\n${transcript}`,
-    config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          summary: { type: Type.STRING },
-          decisions: { type: Type.ARRAY, items: { type: Type.STRING } },
-          actionItems: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                owner: { type: Type.STRING },
-                priority: { type: Type.STRING },
-              },
-              required: ['title', 'priority'],
-            },
-          },
-        },
-        required: ['summary', 'decisions', 'actionItems'],
-      },
-    },
-  });
-
-  let parsed: {
+  const { data: parsed } = await generateStructuredJson<{
     summary?: string;
     decisions?: string[];
     actionItems?: Array<{ title?: string; owner?: string; priority?: string }>;
-  } = {};
-
-  try {
-    parsed = JSON.parse(analysisResponse.text || '{}');
-  } catch {
-    parsed = { summary: analysisResponse.text || '', decisions: [], actionItems: [] };
-  }
+  }>({
+    systemInstruction: `Analyze meeting transcripts and extract a concise summary, key decisions, and actionable tasks in ${langLabel}. Return valid JSON matching the schema.`,
+    userPrompt: transcript,
+    responseSchema: {
+      type: Type.OBJECT,
+      properties: {
+        summary: { type: Type.STRING },
+        decisions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        actionItems: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              owner: { type: Type.STRING },
+              priority: { type: Type.STRING },
+            },
+            required: ['title', 'priority'],
+          },
+        },
+      },
+      required: ['summary', 'decisions', 'actionItems'],
+    },
+    deadlineMs: 45000,
+  });
 
   return {
     transcript,

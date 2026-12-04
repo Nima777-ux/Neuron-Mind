@@ -89,11 +89,28 @@ function resolvePublicAppUrl(req: Request): string {
     : 'https://ais-pre-3cysbecvm4thgw3c4bg56j-545566137884.europe-west2.run.app';
 }
 
+function resolveDevAppUrl(req: Request): string {
+  const envUrl = process.env.APP_URL?.trim();
+  if (envUrl && envUrl !== 'MY_APP_URL') {
+    return envUrl.replace(/\/+$/, '');
+  }
+  const host = req.get('host');
+  const proto =
+    req.headers['x-forwarded-proto']?.toString().split(',')[0] ||
+    req.protocol ||
+    'https';
+  if (host && !/^(localhost|127\.0\.0\.1)/i.test(host)) {
+    return `${proto}://${host}`.replace(/\/+$/, '');
+  }
+  return 'https://ais-dev-3cysbecvm4thgw3c4bg56j-545566137884.europe-west2.run.app';
+}
+
 export function createDownloadRouter(projectRoot: string): Router {
   const router = Router();
 
   router.get('/windows-kit', (req: Request, res: Response) => {
     const appUrl = resolvePublicAppUrl(req);
+    const devAppUrl = resolveDevAppUrl(req);
     const entries: ZipEntryInput[] = [];
 
     // 1. Double-clickable root installer, offline launcher, uninstaller & icon
@@ -103,8 +120,17 @@ export function createDownloadRouter(projectRoot: string): Router {
         `@echo off\r\n` +
           `setlocal\r\n` +
           `cd /d "%~dp0"\r\n` +
+          `if not exist "%~dp0scripts\\install-windows-desktop-app.ps1" (\r\n` +
+          `  echo.\r\n` +
+          `  echo ERROR: Required installer files were not found next to Install-Neuron-Mind.cmd.\r\n` +
+          `  echo Please extract ALL files from neuron-mind-windows-kit.zip ^(right-click -^> Extract All^)\r\n` +
+          `  echo into a normal folder first, then double-click Install-Neuron-Mind.cmd.\r\n` +
+          `  echo.\r\n` +
+          `  pause\r\n` +
+          `  exit /b 1\r\n` +
+          `)\r\n` +
           `echo Launching Neuron Mind Windows Desktop Installer...\r\n` +
-          `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\\install-windows-desktop-app.ps1" -AppUrl "${appUrl}"\r\n` +
+          `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\\install-windows-desktop-app.ps1" -AppUrl "${appUrl}" -DevAppUrl "${devAppUrl}"\r\n` +
           `if errorlevel 1 (\r\n` +
           `  echo.\r\n` +
           `  echo Installation encountered an issue. Press any key to close...\r\n` +

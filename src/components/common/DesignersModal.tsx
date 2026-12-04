@@ -50,7 +50,7 @@ const SYSTEM_DESIGNERS: DesignerProfile[] = [
     id: 'nima-nabizada',
     name: 'Nima Nabizada',
     initials: 'NN',
-    photoUrl: '/assets/aistudio/nima_nabizada.jpg',
+    photoUrl: '/nima-nabizada.jpg',
     objectPositionClass: 'object-[58%_26%] scale-125',
     summaryLine: '+93797355027 · nimaalkantra7@gmail.com',
     links: [

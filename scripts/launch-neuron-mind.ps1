@@ -1,5 +1,6 @@
 param(
   [string]$AppUrl = "https://ais-pre-3cysbecvm4thgw3c4bg56j-545566137884.europe-west2.run.app",
+  [string]$DevAppUrl = "https://ais-dev-3cysbecvm4thgw3c4bg56j-545566137884.europe-west2.run.app",
   [string]$AppDir = (Join-Path (Split-Path -Parent $PSScriptRoot) "app"),
   [switch]$ForceLocal
 )
@@ -23,18 +24,48 @@ function Find-DesktopAppBrowser {
   $pf86 = ${env:ProgramFiles(x86)}
   $la = ${env:LocalAppData}
 
-  $candidates = New-Object System.Collections.Generic.List[string]
+  $edgePaths = New-Object System.Collections.Generic.List[string]
+  $chromePaths = New-Object System.Collections.Generic.List[string]
+  $otherPaths = New-Object System.Collections.Generic.List[string]
+
   foreach ($base in @($pf86, $pf, $la)) {
     if ([string]::IsNullOrWhiteSpace($base)) { continue }
-    $candidates.Add((Join-Path $base "Microsoft\Edge\Application\msedge.exe"))
-    $candidates.Add((Join-Path $base "Google\Chrome\Application\chrome.exe"))
-    $candidates.Add((Join-Path $base "BraveSoftware\Brave-Browser\Application\brave.exe"))
-    $candidates.Add((Join-Path $base "Vivaldi\Application\vivaldi.exe"))
-    $candidates.Add((Join-Path $base "Chromium\Application\chrome.exe"))
+    $edgePaths.Add((Join-Path $base "Microsoft\Edge\Application\msedge.exe"))
+    $edgePaths.Add((Join-Path $base "Microsoft\Edge Beta\Application\msedge.exe"))
+    $edgePaths.Add((Join-Path $base "Microsoft\Edge Dev\Application\msedge.exe"))
+    $chromePaths.Add((Join-Path $base "Google\Chrome\Application\chrome.exe"))
+    $chromePaths.Add((Join-Path $base "Google\Chrome Beta\Application\chrome.exe"))
+    $otherPaths.Add((Join-Path $base "BraveSoftware\Brave-Browser\Application\brave.exe"))
+    $otherPaths.Add((Join-Path $base "Vivaldi\Application\vivaldi.exe"))
+    $otherPaths.Add((Join-Path $base "Chromium\Application\chrome.exe"))
   }
 
-  foreach ($p in $candidates) {
+  $preferChrome = $false
+  try {
+    $progId = (Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice" -Name "ProgId" -ErrorAction SilentlyContinue).ProgId
+    if ($progId -and ($progId -like "ChromeHTML*")) {
+      $preferChrome = $true
+    }
+  } catch {}
+
+  $orderedCandidates = New-Object System.Collections.Generic.List[string]
+  if ($preferChrome) {
+    foreach ($p in $chromePaths) { $orderedCandidates.Add($p) }
+    foreach ($p in $edgePaths) { $orderedCandidates.Add($p) }
+  } else {
+    foreach ($p in $edgePaths) { $orderedCandidates.Add($p) }
+    foreach ($p in $chromePaths) { $orderedCandidates.Add($p) }
+  }
+  foreach ($p in $otherPaths) { $orderedCandidates.Add($p) }
+
+  foreach ($p in $orderedCandidates) {
     if ($p -and (Test-Path $p)) { return $p }
+  }
+
+  $exeOrder = if ($preferChrome) {
+    @("chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe")
+  } else {
+    @("msedge.exe", "chrome.exe", "brave.exe", "vivaldi.exe")
   }
 
   foreach ($regBase in @(
@@ -42,7 +73,7 @@ function Find-DesktopAppBrowser {
     "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths",
     "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
   )) {
-    foreach ($exeName in @("msedge.exe", "chrome.exe", "brave.exe", "vivaldi.exe")) {
+    foreach ($exeName in $exeOrder) {
       $keyPath = Join-Path $regBase $exeName
       if (Test-Path $keyPath) {
         $val = (Get-ItemProperty -Path $keyPath -ErrorAction SilentlyContinue).'(default)'
@@ -51,7 +82,30 @@ function Find-DesktopAppBrowser {
     }
   }
 
-  foreach ($cmdName in @("msedge.exe", "chrome.exe", "brave.exe")) {
+  foreach ($clientsBase in @(
+    "HKLM:\SOFTWARE\Clients\StartMenuInternet",
+    "HKCU:\SOFTWARE\Clients\StartMenuInternet"
+  )) {
+    if (Test-Path $clientsBase) {
+      $clientOrder = if ($preferChrome) {
+        @("Google Chrome", "Microsoft Edge", "Brave", "Vivaldi")
+      } else {
+        @("Microsoft Edge", "Google Chrome", "Brave", "Vivaldi")
+      }
+      foreach ($clientName in $clientOrder) {
+        $cmdKey = Join-Path $clientsBase "$clientName\shell\open\command"
+        if (Test-Path $cmdKey) {
+          $rawCmd = [string](Get-ItemProperty -Path $cmdKey -ErrorAction SilentlyContinue).'(default)'
+          if ($rawCmd -match '^"?([^"]+?\.exe)"?') {
+            $exeCandidate = $Matches[1].Trim()
+            if ($exeCandidate -and (Test-Path $exeCandidate)) { return $exeCandidate }
+          }
+        }
+      }
+    }
+  }
+
+  foreach ($cmdName in $exeOrder) {
     $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
     if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) { return $cmd.Source }
   }
@@ -59,22 +113,103 @@ function Find-DesktopAppBrowser {
   return $null
 }
 
-function Open-NeuronWindow([string]$TargetUrl, [string]$BrowserExe, [string]$ProfileDir) {
+function Test-LocalPortOpen([int]$Port) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $iar = $client.BeginConnect("127.0.0.1", $Port, $null, $null)
+    if ($iar.AsyncWaitHandle.WaitOne(35, $false)) {
+      $client.EndConnect($iar)
+      return $true
+    }
+    return $false
+  } catch {
+    return $false
+  } finally {
+    try { $client.Close() } catch {}
+    try { $client.Dispose() } catch {}
+  }
+}
+
+function Test-RemoteEndpoint([string]$Url) {
+  if ([string]::IsNullOrWhiteSpace($Url)) {
+    return @{ Reachable = $false; Status = 0; HasApi = $false }
+  }
+  try {
+    $req = [System.Net.HttpWebRequest]::Create($Url)
+    $req.Method = "GET"
+    $req.Timeout = 2500
+    $req.AllowAutoRedirect = $false
+    try {
+      $resp = [System.Net.HttpWebResponse]$req.GetResponse()
+      $code = [int]$resp.StatusCode
+      $hasApi = ($resp.Headers["X-Neuron-Api"] -eq "1")
+      $resp.Close()
+      return @{ Reachable = $true; Status = $code; HasApi = $hasApi }
+    } catch [System.Net.WebException] {
+      $webEx = $_.Exception
+      if ($webEx.Response) {
+        $errResp = [System.Net.HttpWebResponse]$webEx.Response
+        $code = [int]$errResp.StatusCode
+        $errResp.Close()
+        return @{ Reachable = $true; Status = $code; HasApi = $false }
+      }
+      return @{ Reachable = $false; Status = 0; HasApi = $false }
+    }
+  } catch {
+    return @{ Reachable = $false; Status = 0; HasApi = $false }
+  }
+}
+
+function Open-NeuronWindow([string]$TargetUrl, [string]$BrowserExe, [string]$ProfileDir, [bool]$UseIsolatedProfile = $true) {
   if ($BrowserExe) {
-    Start-Process -FilePath $BrowserExe -ArgumentList "--app=$TargetUrl", "--user-data-dir=$ProfileDir", "--no-first-run", "--no-default-browser-check"
+    if ($UseIsolatedProfile -and (-not [string]::IsNullOrWhiteSpace($ProfileDir))) {
+      $argLine = "--app=`"$TargetUrl`" --user-data-dir=`"$ProfileDir`" --no-first-run --no-default-browser-check"
+    } else {
+      $argLine = "--app=`"$TargetUrl`" --no-first-run --no-default-browser-check"
+    }
+    Start-Process -FilePath $BrowserExe -ArgumentList $argLine
   } else {
     Start-Process $TargetUrl
   }
 }
 
+$InstallRoot = Split-Path -Parent $PSScriptRoot
+$StateMarkerFile = Join-Path $InstallRoot "last-launch-mode.txt"
 $browserExe = Find-DesktopAppBrowser
 $ProfileDir = Join-Path $env:LocalAppData "NeuronMind\browser-profile"
 New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null
 
+$CleanBaseUrl = $AppUrl.TrimEnd('/')
+$CleanDevUrl = $DevAppUrl.TrimEnd('/')
+$OverrideUrlFile = Join-Path $InstallRoot "server-url.txt"
+if (Test-Path $OverrideUrlFile -PathType Leaf) {
+  $overrideUrl = ([IO.File]::ReadAllText($OverrideUrlFile, [System.Text.Encoding]::UTF8)).Trim().TrimEnd('/')
+  if (-not [string]::IsNullOrWhiteSpace($overrideUrl) -and ($overrideUrl -like "http://*/*" -or $overrideUrl -like "https://*")) {
+    $CleanBaseUrl = $overrideUrl
+  }
+}
+
+# If Shared App URL returns 404 (not published yet) while the live Development App URL is reachable,
+# open the standalone desktop app window directly against Development App URL using the user's signed-in browser profile.
+if (-not $ForceLocal) {
+  $preProbe = Test-RemoteEndpoint "${CleanBaseUrl}/api/health"
+  if (-not ($preProbe.Status -eq 200 -and $preProbe.HasApi)) {
+    if (-not [string]::IsNullOrWhiteSpace($CleanDevUrl)) {
+      $devProbe = Test-RemoteEndpoint "${CleanDevUrl}/api/health"
+      if ($devProbe.Reachable -and $devProbe.Status -ne 404) {
+        try { [IO.File]::WriteAllText($StateMarkerFile, "dev-app") } catch {}
+        Open-NeuronWindow -TargetUrl "${CleanDevUrl}/" -BrowserExe $browserExe -ProfileDir $null -UseIsolatedProfile $false
+        exit 0
+      }
+    }
+  }
+}
+
 # Ensure bundled app/ exists; only fall back to remote URL directly if no local bundle is present
 $HasLocalBundle = Test-Path (Join-Path $AppDir "index.html")
 if (-not $HasLocalBundle) {
-  Open-NeuronWindow -TargetUrl $AppUrl -BrowserExe $browserExe -ProfileDir $ProfileDir
+  try { [IO.File]::WriteAllText($StateMarkerFile, "remote-fallback") } catch {}
+  Open-NeuronWindow -TargetUrl $CleanBaseUrl -BrowserExe $browserExe -ProfileDir $ProfileDir -UseIsolatedProfile $true
   exit 0
 }
 
@@ -84,37 +219,45 @@ $listener = $null
 $BoundPort = 41735
 
 for ($p = 41735; $p -le 41745; $p++) {
+  if (-not (Test-LocalPortOpen -Port $p)) { continue }
   $testUrl = "http://localhost:${p}/api/desktop-bridge-ping"
   try {
     $ping = Invoke-WebRequest -Uri $testUrl -TimeoutSec 1 -UseBasicParsing
     if ($ping.StatusCode -eq 200 -and $ping.Content -like "*desktop-bridge*") {
-      Open-NeuronWindow -TargetUrl "http://localhost:${p}/" -BrowserExe $browserExe -ProfileDir $ProfileDir
+      try { [IO.File]::WriteAllText($StateMarkerFile, "local-bridge") } catch {}
+      Open-NeuronWindow -TargetUrl "http://localhost:${p}/" -BrowserExe $browserExe -ProfileDir $ProfileDir -UseIsolatedProfile $true
       exit 0
     }
   } catch {}
 }
 
-for ($p = 41735; $p -le 41745; $p++) {
-  foreach ($hostCandidate in @("localhost", "127.0.0.1")) {
-    $candidatePrefix = "http://${hostCandidate}:${p}/"
-    $tryListener = New-Object System.Net.HttpListener
-    try {
-      $tryListener.Prefixes.Add($candidatePrefix)
-      $tryListener.IgnoreWriteExceptions = $true
-      $tryListener.Start()
-      $listener = $tryListener
-      $TargetPrefix = $candidatePrefix
-      $BoundPort = $p
-      break
-    } catch {
-      try { $tryListener.Close() } catch {}
+for ($attempt = 0; $attempt -lt 4 -and (-not $listener); $attempt++) {
+  for ($p = 41735; $p -le 41745; $p++) {
+    foreach ($hostCandidate in @("localhost", "127.0.0.1")) {
+      $candidatePrefix = "http://${hostCandidate}:${p}/"
+      $tryListener = New-Object System.Net.HttpListener
+      try {
+        $tryListener.Prefixes.Add($candidatePrefix)
+        $tryListener.IgnoreWriteExceptions = $true
+        $tryListener.Start()
+        $listener = $tryListener
+        $TargetPrefix = $candidatePrefix
+        $BoundPort = $p
+        break
+      } catch {
+        try { $tryListener.Close() } catch {}
+      }
     }
+    if ($listener) { break }
   }
-  if ($listener) { break }
+  if (-not $listener) {
+    Start-Sleep -Milliseconds 250
+  }
 }
 
 if (-not $listener) {
-  Open-NeuronWindow -TargetUrl $AppUrl -BrowserExe $browserExe -ProfileDir $ProfileDir
+  try { [IO.File]::WriteAllText($StateMarkerFile, "remote-fallback") } catch {}
+  Open-NeuronWindow -TargetUrl $CleanBaseUrl -BrowserExe $browserExe -ProfileDir $ProfileDir -UseIsolatedProfile $true
   exit 0
 }
 
@@ -134,7 +277,8 @@ $httpClient = New-Object System.Net.Http.HttpClient($httpHandler)
 $httpClient.Timeout = [TimeSpan]::FromSeconds(95)
 
 # Open the desktop window immediately against the guaranteed-fast local server
-Open-NeuronWindow -TargetUrl $TargetPrefix -BrowserExe $browserExe -ProfileDir $ProfileDir
+try { [IO.File]::WriteAllText($StateMarkerFile, "local-bridge") } catch {}
+Open-NeuronWindow -TargetUrl $TargetPrefix -BrowserExe $browserExe -ProfileDir $ProfileDir -UseIsolatedProfile $true
 
 $mimeMap = @{
   ".html" = "text/html; charset=utf-8"
@@ -147,6 +291,7 @@ $mimeMap = @{
   ".png" = "image/png"
   ".jpg" = "image/jpeg"
   ".jpeg" = "image/jpeg"
+  ".jfif" = "image/jpeg"
   ".webp" = "image/webp"
   ".gif" = "image/gif"
   ".ico" = "image/x-icon"
@@ -156,11 +301,10 @@ $mimeMap = @{
   ".txt" = "text/plain; charset=utf-8"
 }
 
-$CleanBaseUrl = $AppUrl.TrimEnd('/')
 $idleDeadline = (Get-Date).AddHours(16)
 
 $workerScriptText = @'
-param($context, $AppDir, $CleanBaseUrl, $ForceLocal, $httpClient, $mimeMap, $BoundPort)
+param($context, $AppDir, $CleanBaseUrl, $ForceLocal, $httpClient, $mimeMap, $BoundPort, $bridgeState)
 
 $ErrorActionPreference = "SilentlyContinue"
 
@@ -189,6 +333,16 @@ try {
   if ($reqPath -eq "api/desktop-bridge-ping") {
     $pong = "{`"ok`":true,`"mode`":`"desktop-bridge`",`"port`":$BoundPort}"
     Write-BridgeJson -Response $res -StatusCode 200 -JsonBody $pong -MarkOffline $false
+    return
+  }
+
+  if ($reqPath -eq "api/desktop-bridge-shutdown") {
+    Write-BridgeJson -Response $res -StatusCode 200 -JsonBody '{"ok":true,"shuttingDown":true}' -MarkOffline $false
+    if ($bridgeState) {
+      $bridgeState.Stop = $true
+      try { Start-Sleep -Milliseconds 60 } catch {}
+      try { if ($bridgeState.Listener) { $bridgeState.Listener.Stop() } } catch {}
+    }
     return
   }
 
@@ -226,7 +380,13 @@ try {
       }
     }
 
-    $timeoutMs = if ($reqPath -eq "api/tools/download-stream") { 90000 } else { 28000 }
+    $timeoutMs = if ($reqPath -eq "api/tools/download-stream" -or $reqPath -eq "api/agent/transcribe") {
+      90000
+    } elseif ($reqPath -like "api/agent/*") {
+      55000
+    } else {
+      32000
+    }
     $cts = New-Object System.Threading.CancellationTokenSource($timeoutMs)
 
     try {
@@ -242,9 +402,15 @@ try {
         }
       }
 
+      if ([int]$upstreamRes.StatusCode -eq 404 -and (-not $hasApiHeader)) {
+        try { $upstreamRes.Dispose() } catch {}
+        Write-BridgeJson -Response $res -StatusCode 404 -JsonBody '{"error":{"code":"BACKEND_NOT_FOUND","message":"The assistant backend endpoint returned 404 at this server URL. Open AI Studio and click Share / Deploy so the Shared App URL is live, then try again."}}' -MarkOffline $false
+        return
+      }
+
       if (($finalHost -like "*accounts.google.com*") -or ((-not $hasApiHeader) -and ($ctVal -like "*text/html*"))) {
         try { $upstreamRes.Dispose() } catch {}
-        Write-BridgeJson -Response $res -StatusCode 503 -JsonBody '{"error":{"code":"BRIDGE_UPSTREAM_HTML","message":"Remote server returned an HTML login/gateway page to the desktop proxy."}}' -MarkOffline $true
+        Write-BridgeJson -Response $res -StatusCode 503 -JsonBody '{"error":{"code":"BRIDGE_UPSTREAM_HTML","message":"Remote server returned an HTML login/gateway page to the desktop proxy. Check your network/VPN or ensure the Shared App URL is published in AI Studio."}}' -MarkOffline $true
         return
       }
 
@@ -307,6 +473,9 @@ try {
     $res.AddHeader("Cache-Control", "no-store, no-cache, must-revalidate")
   } else {
     $bytes = [IO.File]::ReadAllBytes($filePath)
+    if ($reqPath -eq "sw.js" -or $reqPath -eq "registerSW.js" -or $reqPath -eq "manifest.webmanifest") {
+      $res.AddHeader("Cache-Control", "no-store, no-cache, must-revalidate")
+    }
   }
 
   $res.StatusCode = 200
@@ -323,8 +492,13 @@ $pool = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace
 $pool.Open()
 $activeJobs = New-Object System.Collections.ArrayList
 
+$bridgeState = [hashtable]::Synchronized(@{
+  Stop = $false
+  Listener = $listener
+})
+
 try {
-  while ($listener.IsListening -and (Get-Date) -lt $idleDeadline) {
+  while ($listener.IsListening -and (-not $bridgeState.Stop) -and (Get-Date) -lt $idleDeadline) {
     # Reap finished background request workers before accepting the next request
     for ($j = $activeJobs.Count - 1; $j -ge 0; $j--) {
       $job = $activeJobs[$j]
@@ -342,7 +516,7 @@ try {
       break
     }
 
-    if ($null -eq $context) { continue }
+    if ($null -eq $context -or $bridgeState.Stop) { continue }
 
     $ps = [PowerShell]::Create()
     $ps.RunspacePool = $pool
@@ -354,6 +528,7 @@ try {
     [void]$ps.AddArgument($httpClient)
     [void]$ps.AddArgument($mimeMap)
     [void]$ps.AddArgument($BoundPort)
+    [void]$ps.AddArgument($bridgeState)
 
     $handle = $ps.BeginInvoke()
     [void]$activeJobs.Add([PSCustomObject]@{ PowerShell = $ps; Handle = $handle })

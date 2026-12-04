@@ -254,7 +254,7 @@ export function OfficeStudioView({
             language,
           }),
         },
-        { retries: 3, timeoutMs: 45000 }
+        { retries: 1, timeoutMs: 65000 }
       );
       if (!payload?.base64Data) {
         throw new Error(payload?.error?.message || 'Generation failed.');

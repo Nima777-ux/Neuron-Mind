@@ -1,5 +1,4 @@
 import {
-  API_BASE_URL,
   buildApiUrl,
   getRemoteApiBaseUrl,
   isNativeShellOrigin,
@@ -29,8 +28,8 @@ const TRANSIENT_GATEWAY_STATUSES = new Set([408, 429, 502, 503, 504, 520, 521, 5
 let preferDirectRemoteOrigin = false;
 
 function getFallbackRemoteBaseUrl(): string {
-  if (API_BASE_URL) return '';
   if (typeof window === 'undefined') return '';
+  if (isNativeShellOrigin()) return '';
 
   const host = window.location.hostname.toLowerCase();
   // Inside AI Studio's live dev preview, keep requests on the same ais-dev origin
@@ -138,8 +137,12 @@ async function refreshGatewaySessionViaIframe(parentSignal?: AbortSignal | null)
           return;
         }
 
-        // Wait for __cookie_check.html inline script to set the cookie and redirect back to /api/health
         if (href.includes('__cookie_check') || bodyText.includes('verifyCanSetCookies')) {
+          const errorEl = doc?.querySelector('#error-ui');
+          if (errorEl && !errorEl.classList.contains('hidden')) {
+            finish(false);
+            return;
+          }
           window.clearTimeout(postCheckTimer);
           postCheckTimer = window.setTimeout(() => finish(true), 2200);
           return;
@@ -280,7 +283,7 @@ async function tryDirectRemoteBridgeFallback(
     const directRes = await fetchWithAttemptTimeout(
       directUrl,
       { ...init, mode: 'cors' },
-      Math.min(timeoutMs, 26000),
+      Math.min(timeoutMs, 58000),
       'omit'
     );
     const hasBackendMarker = directRes.headers.get('x-neuron-api') === '1';
@@ -418,8 +421,12 @@ export async function resilientApiFetch(
         (err instanceof AssistantApiError && err.code === 'GATEWAY_TIMEOUT');
 
       if (isTimeoutOrNetwork && attempt < maxRetries) {
-        const backoffMs = Math.min(1000, 300 * 2 ** attempt);
-        await sleep(backoffMs, init.signal);
+        if (err instanceof TypeError && !useDirectPrimary && !isNativeShellOrigin()) {
+          await refreshGatewaySessionViaIframe(init.signal);
+        } else {
+          const backoffMs = Math.min(1000, 300 * 2 ** attempt);
+          await sleep(backoffMs, init.signal);
+        }
         await warmUpApiGateway(init.signal);
         continue;
       }
@@ -446,7 +453,7 @@ export async function resilientApiFetch(
   }
 
   throw new AssistantApiError(
-    'Unable to reach the server across your current network connection. Check VPN or internet connectivity and try again.',
+    'Unable to reach the server across your current network connection (gateway redirect or VPN interruption). Click Retry or Reload the page.',
     'NETWORK_UNREACHABLE',
     503
   );
@@ -475,14 +482,21 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
     trimmedLower.startsWith('<!doctype') ||
     trimmedLower.startsWith('<html');
 
+  const titleMatch = rawText.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+  const htmlTitle = titleMatch?.[1]?.replace(/\s+/g, ' ').trim() || '';
+  const htmlTitleLower = htmlTitle.toLowerCase();
+
   const looksLikeAuthHtml =
     looksLikeHtml &&
     (response.redirected ||
       response.url.includes('accounts.google.com') ||
       response.url.includes('__cookie_check') ||
+      htmlTitleLower === 'cookie check' ||
+      htmlTitleLower.includes('sign in') ||
       sampleLower.includes('__cookie_check') ||
       sampleLower.includes('verifycansetcookies') ||
       sampleLower.includes('aistudio_auth_flow') ||
+      sampleLower.includes('_aistudio-iframe') ||
       sampleLower.includes('action required to load your app') ||
       sampleLower.includes('accounts.google') ||
       sampleLower.includes('sign in'));
@@ -505,17 +519,18 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
       );
     }
 
-    if (looksLikeAuthHtml) {
+    if (looksLikeAuthHtml || response.status === 405) {
       throw new AssistantApiError(
-        'Your browser session cookie was refreshed or reset by the gateway/VPN. Click Retry or Reload to send again.',
+        'Your browser session cookie was refreshed or reset by the gateway/VPN. Click Retry or Reload the page to send again.',
         'GATEWAY_AUTH_REDIRECT',
         response.status
       );
     }
 
     if (looksLikeHtml) {
+      const detail = htmlTitle ? ` (HTTP ${response.status} · ${htmlTitle})` : ` (HTTP ${response.status})`;
       throw new AssistantApiError(
-        'The server gateway returned a temporary HTML page while connecting (VPN/proxy interruption or container restart). Please try again.',
+        `The server gateway returned a temporary HTML page while connecting${detail}. Please try again.`,
         'GATEWAY_HTML_BLOCKED',
         response.status
       );
@@ -530,9 +545,10 @@ export async function parseJsonResponse<T>(response: Response): Promise<T> {
 
   if (!payload) {
     if (looksLikeHtml) {
+      const detail = htmlTitle ? ` (${htmlTitle})` : '';
       const msg = looksLikeAuthHtml
-        ? 'Your browser session cookie was refreshed or reset by the gateway/VPN. Click Retry or Reload to send again.'
-        : 'The connection gateway or VPN returned an HTML page instead of API data. Try retrying once, refreshing the page, or toggling VPN.';
+        ? `Your browser session cookie was refreshed or reset by the gateway/VPN${detail}. Click Retry or Reload to send again.`
+        : `The connection gateway or VPN returned an HTML page instead of API data${detail}. Try retrying once, refreshing the page, or toggling VPN.`;
 
       throw new AssistantApiError(
         msg,

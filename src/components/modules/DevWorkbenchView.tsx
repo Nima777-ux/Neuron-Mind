@@ -204,7 +204,7 @@ export function DevWorkbenchView({
             useAi: useAiBuilder && Boolean(projectPrompt.trim()),
           }),
         },
-        { retries: 3, timeoutMs: 45000 }
+        { retries: 1, timeoutMs: 65000 }
       );
       if (!payload || !Array.isArray(payload.files)) {
         throw new Error(payload?.error?.message || 'Project generation failed.');

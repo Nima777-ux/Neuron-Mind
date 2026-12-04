@@ -248,7 +248,7 @@ export function Model3DStudioView({
               detailLevel,
             }),
           },
-          { retries: 2, timeoutMs: 35000, expectJson: true }
+          { retries: 1, timeoutMs: 65000, expectJson: true }
         );
 
         const rawText = await response.text();

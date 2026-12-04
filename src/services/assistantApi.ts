@@ -61,7 +61,7 @@ export async function sendChatMessage(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     },
-    { retries: 2, timeoutMs: 30000 }
+    { retries: 1, timeoutMs: 68000 }
   );
 }
 
@@ -76,7 +76,7 @@ export async function submitClientToolResults(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     },
-    { retries: 2, timeoutMs: 30000 }
+    { retries: 1, timeoutMs: 68000 }
   );
 }
 
@@ -98,7 +98,7 @@ export async function runWebResearch(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, language, urls }),
     },
-    { retries: 1, timeoutMs: 28000 }
+    { retries: 1, timeoutMs: 42000 }
   );
   if (typeof data.summary !== 'string') {
     throw new AssistantApiError('Web search returned an incomplete payload.', 'INVALID_RESPONSE', 502);
@@ -130,7 +130,7 @@ export async function inspectPublicUrl(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, prompt, language }),
     },
-    { retries: 1, timeoutMs: 28000 }
+    { retries: 1, timeoutMs: 42000 }
   );
   if (typeof data.analysis !== 'string') {
     throw new AssistantApiError('Webpage inspection returned an incomplete payload.', 'INVALID_RESPONSE', 502);
@@ -406,6 +406,6 @@ export async function summarizeEmailsDaily(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     },
-    { retries: 2, timeoutMs: 35000 }
+    { retries: 1, timeoutMs: 55000 }
   );
 }

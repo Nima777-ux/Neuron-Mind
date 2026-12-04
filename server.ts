@@ -37,6 +37,9 @@ async function createServer(): Promise<{ app: Express; httpServer: http.Server }
       if (reqHost && originUrl.host.toLowerCase() === reqHost.toLowerCase()) {
         return true;
       }
+      if (/^([a-z0-9-]+\.)?tauri\.localhost$/i.test(originUrl.hostname)) {
+        return true;
+      }
       if (/^ais-(dev|pre)-3cysbecvm4thgw3c4bg56j-545566137884\.europe-west2\.run\.app$/i.test(originUrl.hostname)) {
         return true;
       }

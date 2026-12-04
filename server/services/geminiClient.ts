@@ -46,7 +46,7 @@ export class GeminiUpstreamError extends Error {
   }
 }
 
-function createGeminiClient(timeoutMs = 22000): GoogleGenAI {
+function createGeminiClient(timeoutMs = 30000): GoogleGenAI {
   const { geminiApiKey } = getServerConfig();
   if (!geminiApiKey) {
     throw new GeminiConfigurationError(
@@ -57,7 +57,7 @@ function createGeminiClient(timeoutMs = 22000): GoogleGenAI {
   return new GoogleGenAI({
     apiKey: geminiApiKey,
     httpOptions: {
-      timeout: Math.max(10500, timeoutMs),
+      timeout: Math.max(8000, timeoutMs),
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -101,25 +101,39 @@ export interface GenerateAssistantReplyInput {
 }
 
 const MAX_TOOL_STEPS = 12;
-const REQUEST_BUDGET_MS = 26000;
-const MODEL_COOLDOWN_MS = 25000;
+const REQUEST_BUDGET_MS = 58000;
+const QUOTA_COOLDOWN_MS = 600_000;
+const OVERLOAD_COOLDOWN_MS = 30_000;
 const modelCooldownUntil = new Map<string, number>();
+const modelCooldownKind = new Map<string, 'quota' | 'overload'>();
+let lastHealthyModel: string | null = null;
 
 function isModelInCooldown(modelName: string): boolean {
   const until = modelCooldownUntil.get(modelName) ?? 0;
   if (until <= Date.now()) {
     modelCooldownUntil.delete(modelName);
+    modelCooldownKind.delete(modelName);
     return false;
   }
   return true;
 }
 
-function recordModelSuccess(modelName: string): void {
-  modelCooldownUntil.delete(modelName);
+function isModelQuotaBlocked(modelName: string): boolean {
+  return isModelInCooldown(modelName) && modelCooldownKind.get(modelName) === 'quota';
 }
 
-function markModelFailure(modelName: string): void {
-  modelCooldownUntil.set(modelName, Date.now() + MODEL_COOLDOWN_MS);
+function recordModelSuccess(modelName: string): void {
+  modelCooldownUntil.delete(modelName);
+  modelCooldownKind.delete(modelName);
+  lastHealthyModel = modelName;
+}
+
+function markModelFailure(modelName: string, cooldownMs: number, kind: 'quota' | 'overload'): void {
+  modelCooldownUntil.set(modelName, Date.now() + cooldownMs);
+  modelCooldownKind.set(modelName, kind);
+  if (kind === 'quota' && lastHealthyModel === modelName) {
+    lastHealthyModel = null;
+  }
 }
 
 function sleepMs(ms: number): Promise<void> {
@@ -127,14 +141,27 @@ function sleepMs(ms: number): Promise<void> {
 }
 
 function isFallbackEligibleError(error: unknown): boolean {
+  const name = (error instanceof Error ? error.name : '').toLowerCase();
   const msg = (error instanceof Error ? error.message : String(error ?? '')).toLowerCase();
+  const status =
+    error && typeof error === 'object' && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : 0;
   return (
+    status === 404 ||
+    status === 408 ||
+    status === 429 ||
+    status >= 500 ||
+    name.includes('abort') ||
+    name.includes('timeout') ||
     msg.includes('503') ||
     msg.includes('504') ||
+    msg.includes('502') ||
     msg.includes('500') ||
     msg.includes('404') ||
     msg.includes('429') ||
     msg.includes('unavailable') ||
+    msg.includes('overloaded') ||
     msg.includes('deadline_exceeded') ||
     msg.includes('resource_exhausted') ||
     msg.includes('not_found') ||
@@ -142,6 +169,9 @@ function isFallbackEligibleError(error: unknown): boolean {
     msg.includes('abort') ||
     msg.includes('timeout') ||
     msg.includes('timed out') ||
+    msg.includes('terminated') ||
+    msg.includes('socket') ||
+    msg.includes('network') ||
     msg.includes('fetch failed') ||
     msg.includes('econnreset')
   );
@@ -188,54 +218,123 @@ async function generateWithModelFallback(params: {
   const primary = preferredModel || 'gemini-4-hydrogen';
   const secondary =
     primary === 'gemini-3.1-flash-lite' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
+  const baseCandidates = Array.from(new Set([primary, secondary, 'gemini-3.5-flash-lite']));
+  const prioritized =
+    lastHealthyModel &&
+    !isModelQuotaBlocked(lastHealthyModel) &&
+    baseCandidates.includes(lastHealthyModel)
+      ? [lastHealthyModel, ...baseCandidates.filter((m) => m !== lastHealthyModel)]
+      : baseCandidates;
 
-  // Try primary then secondary (or secondary first if primary is briefly in cooldown)
-  // without a redundant 3rd pass that compounds user latency.
-  const attemptOrder = isModelInCooldown(primary) && !isModelInCooldown(secondary)
-    ? [secondary, primary]
-    : [primary, secondary];
+  const nonQuotaCandidates = prioritized.filter((m) => !isModelQuotaBlocked(m));
+  const quotaBlockedCandidates = prioritized.filter((m) => isModelQuotaBlocked(m));
+  const roundZeroOrder = [
+    ...nonQuotaCandidates.filter((m) => !isModelInCooldown(m)),
+    ...nonQuotaCandidates.filter((m) => isModelInCooldown(m)),
+    ...(nonQuotaCandidates.length === 0 ? quotaBlockedCandidates : []),
+  ];
 
   let lastError: unknown;
-  for (let i = 0; i < attemptOrder.length; i += 1) {
-    const modelName = attemptOrder[i];
-    const remainingMs = deadlineAt - Date.now();
-    if (remainingMs < 4000) {
-      break;
+  const maxRounds = 3;
+
+  for (let round = 0; round < maxRounds; round += 1) {
+    const modelsThisRound =
+      round === 0
+        ? roundZeroOrder
+        : prioritized.filter((m) => !isModelQuotaBlocked(m));
+    const effectiveList =
+      modelsThisRound.length > 0 ? modelsThisRound : prioritized;
+
+    if (round > 0) {
+      const timeLeft = deadlineAt - Date.now();
+      const roundBackoffMs = Math.min(3500, 1200 * round + Math.floor(Math.random() * 400));
+      if (timeLeft <= roundBackoffMs + 7000) {
+        break;
+      }
+      console.info(
+        `[Gemini] Temporary demand spike across models; retrying round ${round + 1} after ${roundBackoffMs}ms.`
+      );
+      await sleepMs(roundBackoffMs);
     }
-    const hasNextAttempt = i < attemptOrder.length - 1;
-    const maxForAttempt = hasNextAttempt ? 12500 : 12000;
-    const attemptTimeoutMs = Math.max(8500, Math.min(remainingMs, maxForAttempt));
-    const attemptClient = attemptTimeoutMs !== 22000 ? createGeminiClient(attemptTimeoutMs) : ai;
-    const t0 = Date.now();
 
-    try {
-      const response = await attemptClient.models.generateContent({
-        model: modelName,
-        contents,
-        config: buildModelConfig(modelName, systemInstruction, includeTools, jsonOptions),
-      });
-      recordModelSuccess(modelName);
-      return { response, activeModel: modelName };
-    } catch (error) {
-      lastError = error;
-      const elapsed = Date.now() - t0;
-      const transient = isFallbackEligibleError(error);
-      if (transient) {
-        markModelFailure(modelName);
+    let hadRetryableOverloadInRound = false;
+
+    for (let i = 0; i < effectiveList.length; i += 1) {
+      const modelName = effectiveList[i];
+      const remainingMs = deadlineAt - Date.now();
+      if (remainingMs < 6000) {
+        break;
       }
+      const hasMoreModelsThisRound = i < effectiveList.length - 1;
+      const canDoAnotherRound = round < maxRounds - 1 && remainingMs > 12000;
+      const maxForAttempt = round === 0 ? 24000 : 28000;
+      const attemptTimeoutMs = Math.max(10000, Math.min(remainingMs, maxForAttempt));
+      const attemptClient = attemptTimeoutMs !== 30000 ? createGeminiClient(attemptTimeoutMs) : ai;
+      const t0 = Date.now();
 
-      const timeLeftAfterError = deadlineAt - Date.now();
-      const backoffMs = 250;
-      if (transient && hasNextAttempt && timeLeftAfterError > backoffMs + 4500) {
-        console.warn(
-          `[Gemini] Attempt ${i + 1} (${modelName}) transient issue after ${elapsed}ms; falling back to next model.`
-        );
-        await sleepMs(backoffMs);
-        continue;
+      try {
+        const response = await attemptClient.models.generateContent({
+          model: modelName,
+          contents,
+          config: buildModelConfig(modelName, systemInstruction, includeTools, jsonOptions),
+        });
+        recordModelSuccess(modelName);
+        return { response, activeModel: modelName };
+      } catch (error) {
+        lastError = error;
+        const elapsed = Date.now() - t0;
+        const transient = isFallbackEligibleError(error);
+        const errMsg = error instanceof Error ? error.message : String(error ?? '');
+        const errLower = errMsg.toLowerCase();
+        const isQuotaOrMissing =
+          errLower.includes('404') ||
+          errLower.includes('not_found') ||
+          errLower.includes('429') ||
+          errLower.includes('resource_exhausted') ||
+          errLower.includes('quota');
+        const isOverloaded =
+          errLower.includes('503') ||
+          errLower.includes('504') ||
+          errLower.includes('unavailable') ||
+          errLower.includes('overloaded') ||
+          errLower.includes('deadline_exceeded') ||
+          errLower.includes('timeout') ||
+          errLower.includes('abort');
+
+        if (isQuotaOrMissing) {
+          markModelFailure(modelName, QUOTA_COOLDOWN_MS, 'quota');
+        } else if (isOverloaded) {
+          markModelFailure(modelName, OVERLOAD_COOLDOWN_MS, 'overload');
+          hadRetryableOverloadInRound = true;
+        } else if (transient) {
+          hadRetryableOverloadInRound = true;
+        }
+
+        if (!transient) {
+          throw error;
+        }
+
+        const timeLeftAfterError = deadlineAt - Date.now();
+        const switchBackoffMs = 300;
+        if (hasMoreModelsThisRound && timeLeftAfterError > switchBackoffMs + 6000) {
+          console.info(
+            `[Gemini] Switching from ${modelName} after ${elapsed}ms; trying fallback model.`
+          );
+          await sleepMs(switchBackoffMs);
+          continue;
+        }
+
+        if (!canDoAnotherRound || !hadRetryableOverloadInRound) {
+          console.info(
+            `[Gemini] All fallback attempts exhausted at "${modelName}" after ${elapsed}ms: ${errMsg.slice(0, 200)}`
+          );
+          throw error;
+        }
       }
+    }
 
-      console.warn(`[Gemini] Exhausted model "${modelName}" after ${elapsed}ms.`);
-      throw error;
+    if (!hadRetryableOverloadInRound) {
+      break;
     }
   }
 
@@ -626,7 +725,7 @@ export async function summarizeImportantEmails(input: {
   }
 
   const { geminiModel } = getServerConfig();
-  const ai = createGeminiClient(22000);
+  const ai = createGeminiClient(28000);
   const compactEmails = emails.slice(0, 20).map((e) => ({
     id: e.id,
     subject: e.subject || '(No Subject)',
@@ -663,7 +762,7 @@ Return ONLY valid JSON matching:
       contents,
       systemInstruction,
       includeTools: false,
-      deadlineAt: Date.now() + 36000,
+      deadlineAt: Date.now() + 48000,
     });
 
     const rawText = response.text?.trim() ?? '';
@@ -722,7 +821,7 @@ export async function generateStructuredJson<T>(input: {
   deadlineMs?: number;
 }): Promise<{ data: T; model: string }> {
   const { geminiModel } = getServerConfig();
-  const ai = createGeminiClient(26000);
+  const ai = createGeminiClient(32000);
   const contents: Content[] = [
     {
       role: 'user',
@@ -737,7 +836,7 @@ export async function generateStructuredJson<T>(input: {
       contents,
       systemInstruction: input.systemInstruction,
       includeTools: false,
-      deadlineAt: Date.now() + (input.deadlineMs ?? 42000),
+      deadlineAt: Date.now() + (input.deadlineMs ?? 52000),
       jsonOptions: { responseSchema: input.responseSchema },
     });
 
@@ -766,7 +865,7 @@ export async function generateMultimodalStructuredJson<T>(input: {
   deadlineMs?: number;
 }): Promise<{ data: T; model: string }> {
   const { geminiModel } = getServerConfig();
-  const ai = createGeminiClient(32000);
+  const ai = createGeminiClient(36000);
   const contents: Content[] = [
     {
       role: 'user',
@@ -789,7 +888,7 @@ export async function generateMultimodalStructuredJson<T>(input: {
       contents,
       systemInstruction: input.systemInstruction,
       includeTools: false,
-      deadlineAt: Date.now() + (input.deadlineMs ?? 48000),
+      deadlineAt: Date.now() + (input.deadlineMs ?? 55000),
       jsonOptions: { responseSchema: input.responseSchema },
     });
 
